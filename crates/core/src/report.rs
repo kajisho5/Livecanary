@@ -91,7 +91,7 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
     let used = sheet.devices.iter().filter(|d| d.used_by_obs).count();
     let (status, summary) = match compat.iter().map(|f| f.level).max() {
         Some(Level::Critical) => (RowStatus::Alert, Text::new("A known problem applies to this setup", "この構成に当てはまる既知の問題があります")),
-        Some(Level::Warn) => (RowStatus::Check, Text::new("Something to check for this setup", "この構成で確認したい点があります")),
+        Some(Level::Warn) => (RowStatus::Check, Text::new("Something to check for this setup", "この構成には確認が必要な点があります")),
         _ => (
             RowStatus::NoData,
             Text::new(
@@ -111,7 +111,7 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
             RowStatus::Clear,
             Text::new(
                 format!("Nothing found by the {applicable} rules that apply here"),
-                format!("ここに当てはまるルール {applicable} 件では、何も見つかりませんでした"),
+                format!("このPCに当てはまるルール {applicable} 件では、何も見つかりませんでした"),
             ),
         ),
     };
@@ -134,7 +134,7 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
             RowStatus::Clear,
             Text::new(
                 "No audio lag in the OBS log. Other signs are not watched in this version.",
-                "OBSのログに音声の遅れはありません。ほかの予兆は、このバージョンではまだ見ていません。",
+                "OBSのログに音声の遅れはありません。ほかの予兆はこのバージョンではまだ見ていません。",
             ),
         )
     };
@@ -155,7 +155,7 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
     } else {
         (
             RowStatus::Check,
-            Text::new(format!("{} today, none right now", todays.len()), format!("今日 {} 件。今は起きていません", todays.len())),
+            Text::new(format!("{} today, none right now", todays.len()), format!("今日は {} 件ありました。今は起きていません", todays.len())),
         )
     };
     rows.push(Row { id: "incidents".into(), status, summary, findings: vec![], changes: vec![], events: todays });
@@ -176,7 +176,7 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
             } else {
                 (
                     RowStatus::Clear,
-                    Text::new(format!("{} change(s), information only", changes.len()), format!("違いが {} 件（情報のみ）", changes.len())),
+                    Text::new(format!("{} change(s), information only", changes.len()), format!("違いが {} 件あります（情報のみ）", changes.len())),
                     changes,
                 )
             }

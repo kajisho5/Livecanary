@@ -112,7 +112,7 @@ pub fn diff(baseline: &FactSheet, current: &FactSheet) -> Vec<Change> {
                 changes.push(Change {
                     key: format!("device.added:{}", new.name),
                     level: Level::Info,
-                    title: Text::new(format!("{} is new", new.name), format!("{} が増えました", new.name)),
+                    title: Text::new(format!("{} is new", new.name), format!("{} が新しくつながっています", new.name)),
                     was: "not found".to_string(),
                     now: "connected".to_string(),
                 });

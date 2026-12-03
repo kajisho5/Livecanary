@@ -92,12 +92,12 @@ pub fn clue_for(kind: &EventKind, at: DateTime<Local>, earlier: &[Event]) -> Opt
             if recent(&EventKind::DeviceRemoved) {
                 Some(Text::new(
                     "The operating system lost the device first, then OBS. The device, its cable or its port is the more likely side.",
-                    "先にOSから機材が見えなくなり、その後OBSが見失っています。機材・ケーブル・差し込み口の側の可能性が高いです。",
+                    "先にOSが機材を見失い、その後OBSも見失っています。機材・ケーブル・差し込み口の側の可能性が高いです。",
                 ))
             } else {
                 Some(Text::new(
                     "OBS lost the device while the operating system still listed it. Could not tell which side started it.",
-                    "OSには機材が見えたまま、OBSが機材を見失いました。どちらが原因かは切り分けできませんでした。",
+                    "OSは機材を認識したままで、OBSだけが機材を見失いました。どちらが原因かは切り分けできませんでした。",
                 ))
             }
         }

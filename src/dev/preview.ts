@@ -60,7 +60,7 @@ const events: TimelineEvent[] = [
     device: "Nimbus Audio 8",
     clue: {
       en: "The operating system lost the device first, then OBS. The device, its cable or its port is the more likely side.",
-      ja: "先にOSから機材が見えなくなり、その後OBSが見失っています。機材・ケーブル・差し込み口の側の可能性が高いです。",
+      ja: "先にOSが機材を見失い、その後OBSも見失っています。機材・ケーブル・差し込み口の側の可能性が高いです。",
     },
   },
   { at: "2026-12-04T14:35:00+09:00", kind: "device_returned", level: "info", text: { en: "Nimbus Audio 8 connected", ja: "Nimbus Audio 8 がつながりました" }, device: "Nimbus Audio 8" },
@@ -92,8 +92,8 @@ const base: Report = {
   recording: false,
   rows: [
     row("compat", "no_data", "No rule covers your devices yet (2 in use by OBS)", "お使いの機材に当てはまるルールがまだありません（OBSで使用中 2 台）"),
-    row("settings", "clear", "Nothing found by the 3 rules that apply here", "ここに当てはまるルール 3 件では、何も見つかりませんでした"),
-    row("signs", "clear", "No audio lag in the OBS log. Other signs are not watched in this version.", "OBSのログに音声の遅れはありません。ほかの予兆は、このバージョンではまだ見ていません。"),
+    row("settings", "clear", "Nothing found by the 3 rules that apply here", "このPCに当てはまるルール 3 件では、何も見つかりませんでした"),
+    row("signs", "clear", "No audio lag in the OBS log. Other signs are not watched in this version.", "OBSのログに音声の遅れはありません。ほかの予兆はこのバージョンではまだ見ていません。"),
     row("incidents", "clear", "Nothing has dropped out", "切断や停止はありません"),
     row("changes", "clear", "Same as your saved baseline", "保存した基準から変わっていません"),
   ],

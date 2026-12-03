@@ -66,7 +66,7 @@ impl Monitor {
                         if streaming { Level::Critical } else { Level::Warn },
                         Text::new(format!("OBS lost {}", e.detail), format!("OBSが {} を見失いました", e.detail)), Some(e.detail.clone())),
                     LogEventKind::AudioLagRestart => push(&mut events, EventKind::AudioLag, Level::Warn,
-                        Text::new("Audio fell behind and OBS restarted the audio source", "音声が遅れ、OBSが音声を入れ直しました"), None),
+                        Text::new("Audio fell behind and OBS restarted the audio source", "音声が遅れ、OBSが音声ソースを再起動しました"), None),
                     _ => {}
                 }
             }
