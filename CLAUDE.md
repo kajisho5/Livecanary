@@ -14,6 +14,7 @@
 - 名前に「OBS」を入れない。OBS Project とは無関係だと明記する
 - サンプル・テストデータは架空の名前（Delta Capture 4K、Nimbus Audio 8、Orbit Cam S）
 - 文章では「版」を使わず「バージョン」と書く
+- 日本語の文（画面の文言、ルールの文、説明書）を書いたり直したりしたら、yomiyasu（https://github.com/nanaism/yomiyasu ）の手順で見直す。意味・条件・言い切りの強さは変えない
 
 ## つくり
 
