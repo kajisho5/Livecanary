@@ -66,6 +66,8 @@ export type Report = {
 
 export type Settings = {
   language: Lang;
+  /** False until a language has been chosen; the window then picks the system's on first run. */
+  language_chosen: boolean;
   show_alerts_while_live: boolean;
   autostart: boolean;
 };

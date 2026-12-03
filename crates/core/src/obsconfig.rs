@@ -29,7 +29,7 @@ pub fn latest_log(dir: &Path) -> Option<PathBuf> {
             continue;
         }
         let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else { continue };
-        if newest.as_ref().map_or(true, |(t, _)| modified > *t) {
+        if newest.as_ref().is_none_or(|(t, _)| modified > *t) {
             newest = Some((modified, path));
         }
     }

@@ -166,6 +166,6 @@ pub fn evaluate(rules: &[Rule], sheet: &FactSheet, today: chrono::NaiveDate) -> 
             stale,
         });
     }
-    findings.sort_by(|a, b| b.level.cmp(&a.level));
+    findings.sort_by_key(|f| std::cmp::Reverse(f.level));
     findings
 }

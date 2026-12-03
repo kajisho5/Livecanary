@@ -109,7 +109,15 @@ fn powershell(script: &str) -> Result<String, String> {
 }
 
 #[cfg(windows)]
-pub fn probe(sheet: &mut FactSheet) {
+pub fn probe(sheet: &mut FactSheet, full: bool) {
+    if full {
+        probe_power(sheet);
+    }
+    probe_devices(sheet, full);
+}
+
+#[cfg(windows)]
+fn probe_power(sheet: &mut FactSheet) {
     // Power plan: is USB selective suspend on?
     let how = "powercfg /query (read-only)";
     let indexes = super::run("powercfg.exe", &["/getactivescheme"])
@@ -126,13 +134,20 @@ pub fn probe(sheet: &mut FactSheet) {
             sheet.unknown("power.usb_selective_suspend_dc", &why);
         }
     }
+}
 
-    // Devices and their drivers.
+#[cfg(windows)]
+fn probe_devices(sheet: &mut FactSheet, with_drivers: bool) {
     let listed = powershell(
         "Get-PnpDevice -PresentOnly | Select-Object FriendlyName,Class,InstanceId,Status | ConvertTo-Json -Compress",
     )
     .and_then(|t| parse_pnp_devices(&t));
     match listed {
+        Ok(devices) if !with_drivers => {
+            sheet.devices = devices;
+            sheet.devices_status =
+                Some(Fact { value: Value::Bool(true), status: Status::Confirmed, how: "Get-PnpDevice (read-only)".to_string() });
+        }
         Ok(mut devices) => {
             let drivers = powershell(
                 "Get-CimInstance Win32_PnPSignedDriver | Select-Object DeviceID,DriverVersion | ConvertTo-Json -Compress",

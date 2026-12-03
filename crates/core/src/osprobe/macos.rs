@@ -69,7 +69,15 @@ pub fn parse_system_profiler(json: &str) -> Result<Vec<Device>, String> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn probe(sheet: &mut FactSheet) {
+pub fn probe(sheet: &mut FactSheet, full: bool) {
+    if full {
+        probe_power(sheet);
+    }
+    probe_devices(sheet);
+}
+
+#[cfg(target_os = "macos")]
+fn probe_power(sheet: &mut FactSheet) {
     match super::run("pmset", &["-g"]) {
         Ok(text) => {
             let settings = parse_pmset(&text);
@@ -82,7 +90,10 @@ pub fn probe(sheet: &mut FactSheet) {
         }
         Err(why) => sheet.unknown("power.sleep", &why),
     }
+}
 
+#[cfg(target_os = "macos")]
+fn probe_devices(sheet: &mut FactSheet) {
     let mut devices = Vec::new();
     let mut read = Vec::new();
     let mut failed = Vec::new();

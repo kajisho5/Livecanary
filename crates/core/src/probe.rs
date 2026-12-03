@@ -80,7 +80,45 @@ pub fn mark_used_devices(sheet: &mut FactSheet, log: &ObsLog) {
     }
 }
 
+/// How much to look at. Listing devices starts another program, so it is done less often than
+/// reading the OBS log, and driver versions less often still.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Depth {
+    /// OBS process and OBS files only. Device and system facts are carried over.
+    Log,
+    /// Also list devices. Driver versions and power settings are carried over.
+    Devices,
+    /// Everything.
+    Full,
+}
+
+fn carry_over(sheet: &mut FactSheet, previous: &FactSheet, depth: Depth) {
+    for (key, fact) in &previous.facts {
+        if (key.starts_with("os.") || key.starts_with("power.")) && !sheet.facts.contains_key(key) {
+            sheet.facts.insert(key.clone(), fact.clone());
+        }
+    }
+    if depth == Depth::Log {
+        sheet.devices = previous.devices.clone();
+        sheet.devices_status = previous.devices_status.clone();
+    } else {
+        for device in &mut sheet.devices {
+            if device.driver_version.is_none() {
+                device.driver_version =
+                    previous.devices.iter().find(|d| d.id == device.id).and_then(|d| d.driver_version.clone());
+            }
+        }
+    }
+}
+
 pub fn take(now: DateTime<Local>) -> (FactSheet, Option<ObsLog>) {
+    take_with(now, Depth::Full, None)
+}
+
+/// Takes a look at the given depth. Without a previous sheet to carry facts over from, the look
+/// is always a full one.
+pub fn take_with(now: DateTime<Local>, depth: Depth, previous: Option<&FactSheet>) -> (FactSheet, Option<ObsLog>) {
+    let depth = if previous.is_some() { depth } else { Depth::Full };
     let mut sheet = FactSheet::new(crate::osprobe::os_name(), &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
     let running = match obs_is_running() {
         Ok(running) => {
@@ -103,7 +141,12 @@ pub fn take(now: DateTime<Local>) -> (FactSheet, Option<ObsLog>) {
         }
     };
 
-    crate::osprobe::probe(&mut sheet);
+    if depth >= Depth::Devices {
+        crate::osprobe::probe(&mut sheet, depth == Depth::Full);
+    }
+    if let Some(previous) = previous {
+        carry_over(&mut sheet, previous, depth);
+    }
     if let Some(log) = &log {
         mark_used_devices(&mut sheet, log);
     }

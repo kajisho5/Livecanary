@@ -133,7 +133,7 @@ const scenes: Record<string, Report> = {
   },
 };
 
-let current: Settings = { language: params.get("lang") === "ja" ? "ja" : "en", show_alerts_while_live: false, autostart: true };
+let current: Settings = { language: params.get("lang") === "ja" ? "ja" : "en", language_chosen: true, show_alerts_while_live: false, autostart: true };
 
 export const report = (): Report => scenes[scene] ?? scenes.check;
 export const timeline = (): TimelineEvent[] => (scene === "waiting" ? [] : events);

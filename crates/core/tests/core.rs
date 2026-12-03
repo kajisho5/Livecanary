@@ -472,3 +472,17 @@ fn audio_lag_in_the_log_is_an_early_sign() {
     let report = report::build(&sheet, &rules::bundled(), None, &[], noon());
     assert_eq!((report.state, row(&report, "signs").status), (State::Check, RowStatus::Check));
 }
+
+// ---- Lighter looks ---------------------------------------------------------------------------
+
+#[test]
+fn a_lighter_look_keeps_what_the_last_full_look_found() {
+    let mut previous = windows_sheet();
+    previous.confirm("os.version", "Windows 11", "test");
+    let (sheet, _) = probe::take_with(noon(), probe::Depth::Log, Some(&previous));
+    assert_eq!(sheet.devices, previous.devices);
+    assert_eq!(sheet.devices_status, previous.devices_status);
+    assert_eq!(sheet.get("power.usb_selective_suspend_ac"), previous.get("power.usb_selective_suspend_ac"));
+    assert_eq!(sheet.get_str("os.version"), Some("Windows 11"));
+    assert!(sheet.facts.contains_key("obs.running"), "the OBS process is looked at every time");
+}

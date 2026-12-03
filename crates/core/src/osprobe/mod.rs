@@ -33,18 +33,20 @@ pub fn os_name() -> &'static str {
     }
 }
 
-/// Adds operating-system facts and the device list to the sheet.
-pub fn probe(sheet: &mut FactSheet) {
+/// Adds operating-system facts and the device list to the sheet. With `full` off, the slower
+/// reads (driver versions, power settings) are skipped and left for the caller to carry over.
+pub fn probe(sheet: &mut FactSheet, full: bool) {
     match sysinfo::System::long_os_version() {
         Ok(v) => sheet.confirm("os.version", v, "asked the operating system"),
         Err(e) => sheet.unknown("os.version", &format!("the operating system did not report a version: {e}")),
     }
     #[cfg(windows)]
-    windows::probe(sheet);
+    windows::probe(sheet, full);
     #[cfg(target_os = "macos")]
-    macos::probe(sheet);
+    macos::probe(sheet, full);
     #[cfg(not(any(windows, target_os = "macos")))]
     {
+        let _ = full;
         sheet.devices_status = Some(crate::facts::Fact {
             value: serde_json::Value::Null,
             status: crate::facts::Status::Unknown,

@@ -25,7 +25,10 @@ export function App() {
     Promise.all([getReport(), getSettings()])
       .then(([r, s]) => {
         setReport(r);
-        setSettingsState(s);
+        if (s.language_chosen) return setSettingsState(s);
+        // First run: start in the system's language. It can be changed in Settings.
+        const language = navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+        return setSettings({ ...s, language, language_chosen: true }).then(setSettingsState);
       })
       .catch((e: unknown) => setError(String(e)));
   }, []);
@@ -72,7 +75,7 @@ export function App() {
     case "timeline":
       return <TimelineView lang={lang} onBack={back} />;
     case "settings":
-      return <SettingsView lang={lang} settings={settings} onChange={change} onBack={back} />;
+      return <SettingsView lang={lang} settings={settings} onChange={(next) => void change({ ...next, language_chosen: true })} onBack={back} />;
     case "details":
       return <DetailsView lang={lang} report={report} onBack={back} />;
     default:

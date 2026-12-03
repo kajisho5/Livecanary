@@ -1,7 +1,8 @@
 //! Prints what Livecanary can see on this machine, as JSON. Read-only.
 //!
-//! Usage: livecanary-probe [--pretty] [--require <fact>]...
-//! `--require` makes the command fail unless that fact was confirmed (used by the build checks).
+//! Usage: livecanary-probe [--pretty] [--require <fact>]... [--require-devices]
+//! `--require` makes the command fail unless that fact was confirmed, and `--require-devices`
+//! unless the device list could be read (both are used by the build checks).
 
 use livecanary_core::{probe, report, rules};
 
@@ -17,6 +18,15 @@ fn main() {
     let out = serde_json::json!({ "facts": sheet, "report": report });
     let text = if pretty { serde_json::to_string_pretty(&out) } else { serde_json::to_string(&out) };
     println!("{}", text.expect("the report is plain data"));
+
+    if args.iter().any(|a| a == "--require-devices") {
+        let status = sheet.devices_status.as_ref();
+        if !status.is_some_and(|f| f.status == livecanary_core::facts::Status::Confirmed) {
+            eprintln!("the device list was not read: {}", status.map(|f| f.how.as_str()).unwrap_or("not probed"));
+            std::process::exit(1);
+        }
+        eprintln!("device list read: {} device(s)", sheet.devices.len());
+    }
 
     let missing: Vec<&&String> = required.iter().filter(|key| sheet.get(key.as_str()).is_none()).collect();
     if !missing.is_empty() {
