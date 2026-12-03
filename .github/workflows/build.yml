@@ -84,6 +84,29 @@ jobs:
         run: cargo clippy -p livecanary -- -D warnings
       - name: Build
         run: npx tauri build
+      - name: Start the app and check that it runs
+        shell: bash
+        run: |
+          # Starts the real app, waits, and checks two things: it is still running, and the window
+          # reached the app (on first run the window saves the language it picked).
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            data="$APPDATA/com.seventhwell.livecanary"
+            ./target/release/livecanary.exe &
+          else
+            data="$HOME/Library/Application Support/com.seventhwell.livecanary"
+            ./target/release/livecanary &
+          fi
+          pid=$!
+          for i in $(seq 1 30); do
+            [ -f "$data/settings.json" ] && break
+            sleep 2
+          done
+          kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+          ls -la "$data" || true
+          test -f "$data/settings.json" || { echo "the window never reached the app"; kill "$pid"; exit 1; }
+          cat "$data/settings.json"
+          grep -q '"language_chosen": true' "$data/settings.json"
+          kill "$pid"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
