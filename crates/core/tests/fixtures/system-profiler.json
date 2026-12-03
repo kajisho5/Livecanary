@@ -8,5 +8,6 @@
      ]}
   ],
   "SPCameraDataType": [{"_name": "Orbit Cam S", "spcamera_unique-id": "0x1"}],
+  "SPAudioDataType": [{"_name": "coreaudio_device", "_items": [{"_name": "Nimbus Audio 8 Line"}]}],
   "SPDisplaysDataType": [{"_name": "Example Display"}]
 }

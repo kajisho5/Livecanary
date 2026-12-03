@@ -29,7 +29,11 @@ fn walk(value: &Value, class: &str, out: &mut Vec<Device>) {
                 };
                 let location = text(&["location_id", "USBKeyLocationID"]);
                 let serial = text(&["serial_num", "USBDeviceKeySerialNumber", "spcamera_unique-id", "coreaudio_device_id"]);
-                let is_bus = name.contains("Bus") || name.contains("Host Controller") || name.contains("Root Hub");
+                // Entries that group devices rather than being one.
+                let is_bus = name.contains("Bus")
+                    || name.contains("Host Controller")
+                    || name.contains("Root Hub")
+                    || name == "coreaudio_device";
                 if !is_bus {
                     out.push(Device {
                         id: format!("{class}:{name}:{location}{serial}"),

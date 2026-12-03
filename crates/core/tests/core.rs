@@ -112,7 +112,11 @@ fn reads_macos_settings_and_devices() {
     assert!(!pm.contains_key("hibernatefile"));
     let devices = macos::parse_system_profiler(&fixture("system-profiler.json")).unwrap();
     let names: Vec<&str> = devices.iter().map(|d| d.name.as_str()).collect();
-    assert_eq!(names, ["Orbit Cam S", "Delta Capture 4K", "Example Hub", "Nimbus Audio 8"], "buses and displays are left out");
+    assert_eq!(
+        names,
+        ["Nimbus Audio 8 Line", "Orbit Cam S", "Delta Capture 4K", "Example Hub", "Nimbus Audio 8"],
+        "buses, grouping entries and displays are left out"
+    );
     assert!(macos::parse_system_profiler("[]").is_err());
 }
 
