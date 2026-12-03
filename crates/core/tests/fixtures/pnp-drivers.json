@@ -1,0 +1,5 @@
+[
+  {"DeviceID":"USB\\VID_0000&PID_0001\\A1","DriverVersion":"1.2.3.4"},
+  {"DeviceID":"usb\\vid_0000&pid_0002\\b2","DriverVersion":"10.0.26100.1"},
+  {"DeviceID":"ROOT\\NOTHING\\0000","DriverVersion":null}
+]

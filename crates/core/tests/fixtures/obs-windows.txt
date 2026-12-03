@@ -1,0 +1,25 @@
+09:00:01.100: CPU Name: Example CPU
+09:00:01.101: Running as administrator: false
+09:00:01.102: Windows 10/11 Gaming Features:
+09:00:01.102: 	Game Mode: Probably On (no reg key set)
+09:00:01.110: Portable mode: false
+09:00:01.300: OBS 33.0.1 (64-bit, windows)
+09:00:01.300: ---------------------------------
+09:00:02.000: ---------------------------------
+09:00:02.000:   Loaded Modules:
+09:00:02.000:     win-wasapi.dll
+09:00:02.000:     win-dshow.dll
+09:00:02.000:     obs-browser.dll
+09:00:02.000:     example-third-party.dll
+09:00:02.000: ---------------------------------
+09:00:02.200: WASAPI: Device 'Line (Nimbus Audio 8)' [48000 Hz] initialized (source: Mic/Aux)
+09:00:02.300: [DShow Device: 'Camera'] settings updated: 
+09:00:02.300: 	video device: Delta Capture 4K
+09:00:02.300: 	video path: \\?\usb#vid_0000&pid_0000
+09:00:02.400: adding 21 milliseconds of audio buffering, total audio buffering is now 21 milliseconds (source: Mic/Aux)
+09:05:00.000: ==== Recording Start ===============================================
+09:05:00.010: [ffmpeg muxer: 'adv_file_output'] Writing file 'C:/Videos/2026-12-04 09-05-00.mp4'...
+09:10:00.000: ==== Streaming Start ===============================================
+10:32:10.500: WASAPI: Device 'Line (Nimbus Audio 8)' invalidated.  Retrying (source: Mic/Aux)
+10:40:00.000: adding 939 milliseconds of audio buffering, total audio buffering is now 960 milliseconds (source: Mic/Aux)
+10:41:00.000: Source Mic/Aux audio is lagging (over by 1200.50 ms) at max audio buffering. Restarting source audio.

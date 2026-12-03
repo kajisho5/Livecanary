@@ -1,0 +1,12 @@
+{
+  "SPUSBDataType": [
+    {"_name": "USB 3.1 Bus", "host_controller": "AppleT8103USBXHCI",
+     "_items": [
+       {"_name": "Delta Capture 4K", "location_id": "0x01100000 / 2", "serial_num": "A1", "bcd_device": "1.23"},
+       {"_name": "Example Hub", "location_id": "0x01200000 / 3",
+        "_items": [{"_name": "Nimbus Audio 8", "location_id": "0x01210000 / 4", "bcd_device": "2.00"}]}
+     ]}
+  ],
+  "SPCameraDataType": [{"_name": "Orbit Cam S", "spcamera_unique-id": "0x1"}],
+  "SPDisplaysDataType": [{"_name": "Example Display"}]
+}
