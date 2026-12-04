@@ -12,8 +12,8 @@ It sits in the tray, reads OBS Studio and the PC it runs on, and points at the t
 It never changes a setting, never sends anything about your PC, and never reads your stream key.</p>
 
 <p align="center">
-  <a href="https://kajisho5.github.io/Livecanary/">Website</a> ·
   <a href="https://github.com/kajisho5/Livecanary/releases"><b>Download</b></a> ·
+  <a href="https://kajisho5.github.io/Livecanary/">Website</a> ·
   <a href="#what-it-looks-at">What it looks at</a> ·
   <a href="#what-it-never-does">What it never does</a> ·
   <a href="docs/ja/README.md">日本語</a>
