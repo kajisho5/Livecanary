@@ -11,10 +11,6 @@ import { w } from "../words";
 
 const RELEASES = "https://github.com/kajisho5/Livecanary/releases";
 const SOURCE = "https://github.com/kajisho5/Livecanary";
-const APPLE_HELP: Record<Lang, string> = {
-  en: "https://support.apple.com/guide/mac-help/mh40616/mac",
-  ja: "https://support.apple.com/ja-jp/guide/mac-help/mh40616/mac",
-};
 const nothing = () => undefined;
 
 /** One app window. `small` draws it at a little over half size, to show three side by side. */
@@ -123,11 +119,6 @@ export function Landing({ lang, otherHref }: { lang: Lang; otherHref: string }) 
           </Stop>
           <Stop lang={lang} status="clear" title={w.installTitle[lang]} last>
             <p className="m-0">{w.install[lang]}</p>
-            <p className="m-0">
-              <a href={APPLE_HELP[lang]} className="text-ink underline underline-offset-2">
-                {w.appleHelp[lang]}
-              </a>
-            </p>
             <p className="m-0">{w.noLinux[lang]}</p>
             <Download lang={lang} small />
           </Stop>
