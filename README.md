@@ -53,7 +53,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.6.0 (nine files; three of them make up the USB check):
+last read. These are all the rules in version 0.7.0 (nine files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -102,6 +102,29 @@ default that Microsoft documents (exclusive mode allowed with priority; other so
 80%), and the finding says so. A stored value other than the ones seen is "could not read".
 A Windows update could move these settings; this has not been seen.
 
+**Graphs of this PC.** Under Early signs, Livecanary draws small lines for the last 10 minutes:
+what the whole PC sends and receives, and how much of the CPU, the GPU and the memory is in use.
+"See 30 minutes" shows one graph for each. Every 5 seconds it reads the operating system's own
+counts. Nothing is sent to measure the line, and the numbers are kept in memory for 30 minutes
+only; they are not written to a file. Sending and receiving are what the whole PC moves, not what
+your line can carry. Livecanary does not judge these numbers as high or low.
+
+- Windows: `GetIfTable2` (hardware network interfaces that have IP bound), `GetSystemTimes`, `GlobalMemoryStatusEx`,
+  and the "GPU Engine" performance counters, taking the busiest engine as Task Manager does
+  ([Microsoft's DirectX blog](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/);
+  no reference page for the counter itself was found). On a PC with more than 64 processors the
+  CPU is "Unknown", because Windows then gives the time of one processor group only.
+- macOS: `sysctl` with `NET_RT_IFLIST2` (64-bit totals of Ethernet and Wi-Fi), `host_statistics`
+  and `host_statistics64`. Apple documents these only in its headers and kernel sources. Memory is
+  worked out by Livecanary from those counts and shown as approximate. The GPU is always
+  "Unknown": no documented way to read it was found.
+- A number that could not be read is a dotted line and "Unknown", never zero.
+- On GitHub's Windows machines (virtual machines), two network adapters counted the same
+  download in full: the virtual-machine adapter and the SR-IOV adapter under it. Only the one
+  with IP bound is counted, as Microsoft says nothing else can bind to the SR-IOV adapter. A
+  Windows PC whose network hardware is given to a Hyper-V virtual switch has no hardware adapter
+  with IP bound, so sending and receiving are "Unknown" there (not tried).
+
 ## What it never does
 
 - **It never changes a setting** in OBS or on the PC. It shows the steps and can open the right
@@ -136,7 +159,7 @@ There is no Intel Mac build and no Linux build.
 
 ## Status
 
-**Version 0.6.0, an early build.** Read this before relying on it.
+**Version 0.7.0, an early build.** Read this before relying on it.
 
 Checked:
 
@@ -153,6 +176,10 @@ Checked:
   sample data.
 - On GitHub's Windows and macOS machines, the built app's settings file was damaged on purpose
   and the app was started again: it kept running, kept the damaged file and wrote its result.
+- The graphs' numbers on GitHub's Windows (Server 2025) and macOS machines: sending, receiving,
+  CPU and memory were read; the GPU was read on Windows. During a 50 MB download, the bytes
+  received grew by 1.01 times the file on Windows and 1.05 times on macOS. One reading took
+  about 1 ms on Windows and 0.1 ms on macOS.
 
 Not checked:
 

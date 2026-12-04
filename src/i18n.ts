@@ -95,6 +95,28 @@ const words = {
   kept30: { en: "Kept for 30 days", ja: "30日間残します" },
   selfTitle: { en: "Self-check", ja: "自己点検" },
   reviewSettings: { en: "Review settings", ja: "設定を確かめる" },
+  sending: { en: "Sending", ja: "上り" },
+  receiving: { en: "Receiving", ja: "下り" },
+  memory: { en: "Memory", ja: "メモリ" },
+  unknownValue: { en: "Unknown", ja: "分かりません" },
+  last10: { en: "The last 10 minutes", ja: "直近10分" },
+  see30: { en: "See 30 minutes", ja: "30分のグラフを見る" },
+  loadStarting: { en: "Starting to read the numbers.", ja: "数字を読み始めたところです。" },
+  loadTitle: { en: "What this PC is doing", ja: "PCの様子" },
+  loadLead: { en: "The last 30 minutes. Read from the OS every 5 seconds.", ja: "直近30分。5秒ごとにOSの数字を読んでいます。" },
+  highest: { en: "Highest", ja: "いちばん高いとき" },
+  scale: { en: "Scale", ja: "目盛り" },
+  numberNotRead: { en: "This number could not be read", ja: "この数字は読めませんでした" },
+  approximate: { en: "approximate", ja: "おおよそ" },
+  sendingNote: {
+    en: "Sending and receiving are what the whole PC moves now, not what your line can carry.",
+    ja: "上りと下りはこのPC全体でいま送っている量と受け取っている量です。回線の上限ではありません。",
+  },
+  memoryNote: {
+    en: "On this PC, memory is worked out by Livecanary from the counts the OS gives, so it is approximate.",
+    ja: "このPCでは、OSが出す数からLivecanaryがメモリの値を計算しています。そのため、おおよその値です。",
+  },
+  kept30min: { en: "Kept for 30 minutes", ja: "30分だけ残します" },
 } as const;
 
 export type Word = keyof typeof words;

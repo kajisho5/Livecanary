@@ -95,3 +95,24 @@ export type Settings = {
   show_alerts_while_live: boolean;
   autostart: boolean;
 };
+
+/** One moment on the graphs. `null` means the number is not known for that moment. See crates/core/src/load.rs. */
+export type LoadPoint = {
+  at: string;
+  /** Megabits per second. */
+  sending: number | null;
+  receiving: number | null;
+  /** Percent. */
+  cpu: number | null;
+  gpu: number | null;
+  memory: number | null;
+};
+export type LoadNotes = { network: string | null; cpu: string | null; gpu: string | null; memory: string | null };
+export type LoadView = {
+  every_seconds: number;
+  points: LoadPoint[];
+  /** Why the newest value of each number is missing, if it is. */
+  missing: LoadNotes;
+  /** True where Livecanary works the memory value out from parts the OS gives (macOS). */
+  memory_approximate: boolean;
+};

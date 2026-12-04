@@ -4,7 +4,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { CrashList, Report, SelfReport, Settings, TimelineEvent } from "./types";
+import type { CrashList, LoadView, Report, SelfReport, Settings, TimelineEvent } from "./types";
 
 type Preview = typeof import("./dev/preview");
 let preview: Promise<Preview> | null = null;
@@ -23,6 +23,7 @@ async function call<T>(command: string, args: Record<string, unknown>, inPreview
 }
 
 export const getReport = () => call<Report>("get_report", {}, (p) => p.report());
+export const getLoad = () => call<LoadView>("get_load", {}, (p) => p.load());
 export const getTimeline = () => call<TimelineEvent[]>("get_timeline", {}, (p) => p.timeline());
 export const saveBaseline = () => call<Report>("save_baseline", {}, (p) => p.saveBaseline());
 export const getSettings = () => call<Settings>("get_settings", {}, (p) => p.settings());
