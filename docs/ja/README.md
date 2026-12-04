@@ -47,7 +47,7 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 
 ## 何を見ているか
 
-ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 1.0.1 のルールは次のもので全部です（ファイルは13。うち3つがUSBの省電力の点検です）。
+ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 1.0.2 のルールは次のもので全部です（ファイルは13。うち3つがUSBの省電力の点検です）。
 
 - **USBの省電力（セレクティブ サスペンド）が有効。** Windows。使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます。根拠：[Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
 - **同じ点検（電源オプションにこの設定が表示されないPC）。** Windows。設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
@@ -105,7 +105,7 @@ Linux用はありません。
 
 ## いまの状態
 
-**バージョン 1.0.1 です。実際の配信PCでは、まだ試していません。** 頼りにする前に読んでください。
+**バージョン 1.0.2 です。実際の配信PCでは、まだ試していません。** 頼りにする前に読んでください。
 
 確かめたこと
 
@@ -188,7 +188,7 @@ Livecanary は配信PCのための3つのソフトの1つです。3つは同じ�
 
 | ソフト | 役目 | 状態 |
 |---|---|---|
-| **Livecanary** | PCとOBSを読み取って知らせる | バージョン 1.0.1 |
+| **Livecanary** | PCとOBSを読み取って知らせる | バージョン 1.0.2 |
 | [Livecarrier](https://github.com/kajisho5/Livecarrier) | 配信の送出だけをする | 設計の段階。まだ配っていません |
 | [Livenest](https://github.com/kajisho5/Livenest) | 配信用のPCの設定を、項目ごとに確かめて整える | 設計の段階。まだ配っていません |
 

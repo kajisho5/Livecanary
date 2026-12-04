@@ -33,9 +33,12 @@ pub(crate) fn run_within(program: &str, args: &[&str], limit: std::time::Duratio
     let mut child = cmd.spawn().map_err(|e| format!("could not run {program}: {e}"))?;
     // Read the output on its own thread, so a full pipe never holds the command up.
     let mut stdout = child.stdout.take().ok_or_else(|| format!("could not read the output of {program}"))?;
-    let reader = std::thread::spawn(move || {
+    // The answer comes back over a channel: a program the command started can keep the output
+    // open after the command has ended, and waiting for the end of the output would then never end.
+    let (send, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        stdout.read_to_end(&mut bytes).map(|_| bytes)
+        let _ = send.send(stdout.read_to_end(&mut bytes).map(|_| bytes));
     });
     let started = std::time::Instant::now();
     let status = loop {
@@ -50,10 +53,14 @@ pub(crate) fn run_within(program: &str, args: &[&str], limit: std::time::Duratio
             Err(e) => return Err(format!("could not wait for {program}: {e}")),
         }
     };
-    let bytes = reader
-        .join()
-        .map_err(|_| format!("could not read the output of {program}"))?
-        .map_err(|e| format!("could not read the output of {program}: {e}"))?;
+    let rest = limit.saturating_sub(started.elapsed()).max(std::time::Duration::from_secs(1));
+    let bytes = match answer.recv_timeout(rest) {
+        Ok(read) => read.map_err(|e| format!("could not read the output of {program}: {e}"))?,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            return Err(format!("the output of {program} was still open after it ended, so it was not read"));
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Err(format!("could not read the output of {program}")),
+    };
     if !status.success() {
         return Err(format!("{program} exited with {status}"));
     }
@@ -96,6 +103,15 @@ pub fn probe(sheet: &mut FactSheet, full: bool) {
 mod tests {
     use super::run_within;
     use std::time::Duration;
+
+    #[cfg(unix)]
+    #[test]
+    fn output_kept_open_by_a_program_left_behind_does_not_hold_the_look() {
+        let started = std::time::Instant::now();
+        let result = run_within("sh", &["-c", "sleep 30 & echo started"], Duration::from_millis(300));
+        assert!(result.unwrap_err().contains("still open"));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 
     #[cfg(unix)]
     #[test]

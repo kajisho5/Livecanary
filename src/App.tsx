@@ -49,10 +49,11 @@ export function App() {
 
   const load = useCallback(() => {
     setError(null);
-    Promise.all([getReport(), getSettings()])
-      .then(([r, s]) => {
-        // null: the first look is still running. Its report arrives through onReport.
-        if (r) setReport(r);
+    // null: the first look is still running. Its report arrives through onReport.
+    getReport().then((r) => r && setReport(r), (e: unknown) => setError(String(e)));
+    // The settings do not wait for the report: the language is chosen even while no look has worked.
+    getSettings()
+      .then((s) => {
         if (s.language_chosen) return setSettingsState(s);
         // First run: start in the system's language. It can be changed in Settings.
         const language = navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
@@ -80,7 +81,6 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    load();
     loadLoad();
     loadUpdate();
     const stopUpdate = onUpdate(loadUpdate);
@@ -98,6 +98,8 @@ export function App() {
       loadLoad();
       loadUpdate();
     });
+    // Read once the window listens, so that a report sent in between is not missed.
+    void Promise.all([stop, stopFailed]).then(load, load);
     return () => {
       void stop.then((off) => off());
       void stopUpdate.then((off) => off());
