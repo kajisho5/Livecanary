@@ -967,7 +967,7 @@ livecanary/
 - 約束の文の書き換え（上が動くようになる変更と同時にする）
 
 
-## 21. PCの数字のグラフ（イシュー #2。案。承認待ち 2026-12-04）
+## 21. PCの数字のグラフ（イシュー #2。承認済み 2026-12-04）
 
 ### 21.1 決まっていること（2026-12-04 の承認）
 
@@ -1004,7 +1004,7 @@ livecanary/
 | メモリ | `GlobalMemoryStatusEx` の `dwMemoryLoad`（「使っている物理メモリのおおよその割合」） | https://learn.microsoft.com/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex |
 | GPU | パフォーマンスカウンターの「GPU Engine」の「Utilization Percentage」。タスクマネージャーは、いちばん忙しいエンジンの値を GPU 全体の値として出している、と Microsoft の DirectX のブログに書いてある。WDDM 2.0 以上のドライバーが要る | https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/ 。**カウンターそのものの説明のページは見つけられていない** |
 
-- CPU は、64個より多いプロセッサーがあるPCでは、呼んだスレッドのプロセッサーグループの分だけになる（公式の注記）。その場合は画面に書く
+- CPU は、64個より多いプロセッサーがあるPCでは、呼んだスレッドのプロセッサーグループの分だけになる（公式の注記）。そのため、プロセッサーグループが2つ以上あるPC（`GetActiveProcessorGroupCount` https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-getactiveprocessorgroupcount ）では CPU を「分かりません」にし、理由を画面に書く
 
 **macOS**
 
@@ -1012,14 +1012,14 @@ Apple の開発者向けの説明には、この層の関数のページが無�
 
 | 数字 | 読み方 | 根拠 |
 |---|---|---|
-| 上り・下り | `getifaddrs` の `AF_LINK` の `if_data`（`ifi_obytes`・`ifi_ibytes`） | man ページ https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/getifaddrs.3.html 、型の説明 https://developer.apple.com/forums/thread/750928 |
+| 上り・下り | `sysctl` の `NET_RT_IFLIST2` で得る `if_msghdr2` の `if_data64`（`ifi_obytes`・`ifi_ibytes`。64ビット）。数えるのは、動いている Ethernet と Wi-Fi（`IFT_ETHER`）だけ | ヘッダー https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/socket.h （`NET_RT_IFLIST2`）、 https://github.com/apple-oss-distributions/xnu/blob/main/bsd/net/if.h （`if_msghdr2`）、 https://github.com/apple-oss-distributions/xnu/blob/main/bsd/net/if_var.h （`if_data64`）。`getifaddrs` の `if_data` は32ビット（https://developer.apple.com/forums/thread/108206 ）なので使わない |
 | CPU | `host_statistics` の `HOST_CPU_LOAD_INFO`（状態ごとの時間）の差 | https://opensource.apple.com/source/xnu/xnu-792/osfmk/man/host_statistics.html 、 https://opensource.apple.com/source/xnu/xnu-6153.41.3/osfmk/mach/host_info.h.auto.html |
-| メモリ | `host_statistics64` の `HOST_VM_INFO64` | 同上（ヘッダー） |
+| メモリ | `host_statistics64` の `HOST_VM_INFO64` と `hw.memsize`。使っている割合 = 1 −（active + inactive + free + speculative のページ）÷ 全体。カーネルの説明にある「圧縮していない、使えるメモリ」の数え方に合わせた | https://github.com/apple-oss-distributions/xnu/blob/main/doc/vm/memorystatus_notify.md |
 | GPU | 公開された読み方が見つからない | — |
 
-- `ifi_obytes` は32ビットで、4GBで0に戻る（https://developer.apple.com/forums/thread/108206 ）。5秒ごとに読むので、1回の間に1回戻るまでは差を正しく出せる（5秒で4GB＝約6.8Gbps まで）
+- `getifaddrs` の `ifi_obytes` は32ビットで、4GBで0に戻る（https://developer.apple.com/forums/thread/108206 ）。そのため64ビットの `if_data64` を読む。数字が前より減ったときは（機材がつなぎ直されたなど）、その回の上り・下りは「分かりません」にする
 - macOS 11・12 で受け取った量が2倍に出た、という報告がある（https://developer.apple.com/forums/thread/712340 。Apple の説明ではない）。GitHub の Mac で、決まった量を流して確かめてから入れる
-- メモリの「使用率」の出し方（どのページを「使っている」と数えるか）は、Apple の説明に無い。下の「決めてほしいこと」の3
+- メモリの「使用率」の出し方（どのページを「使っている」と数えるか）は、Apple の開発者向けの説明に無い。カーネルのソースにある説明に合わせ、画面に「おおよそ」と書く（21.7）
 
 ### 21.4 画面（3案）
 
@@ -1041,7 +1041,7 @@ Apple の開発者向けの説明には、この層の関数のページが無�
 - `crates/core/src/osprobe`：Windows と macOS の読み取り（読むだけ）
 - `src-tauri`：いまの5秒ごとの点検で読み、窓に渡す
 - `src`：案に合わせた部品
-- 負荷：GitHub の Windows と Mac で、Livecanary 自身の CPU 時間を10分はかって PR に書く
+- 負荷：GitHub の Windows と Mac で、1回読むのにかかる時間をはかって PR に書く（`crates/core/tests/load_real.rs`）
 - 画面の文は、実装のときに yomiyasu の手順で見直す
 
 ### 21.6 決めてほしいこと
@@ -1052,8 +1052,10 @@ Apple の開発者向けの説明には、この層の関数のページが無�
 
 ### 21.7 決定
 
-- 2026-12-04：Mac のメモリは、ヘッダーにある数（使っている、固定、圧縮のページ）から出し、画面に「おおよそ」と書く（本人の判断）。Mac の GPU は「分かりません」
-- 画面の案と、Windows の GPU の読み方は、まだ決まっていない
+- 2026-12-04：Mac のメモリは、OS が出す数から出し、画面に「おおよそ」と書く（本人の判断）。Mac の GPU は「分かりません」
+- 2026-12-04：画面は A。Windows の GPU は「GPU Engine」のカウンターを使う（どちらもおすすめどおり、本人の判断）
+- 実装のときに変えたこと：Mac のメモリの数え方は、21.6 に書いた「使っている、固定、圧縮のページ」ではなく、カーネルの説明にある「使えるメモリ」から出す（Apple 自身の説明に合わせるため）。Mac の上り・下りは `getifaddrs` ではなく64ビットの数を読む
+- 確かめ方：GitHub の Windows と Mac で、2回読んで上り・下り・CPU・メモリが出ること、1回読むのにかかる時間、決まった大きさ（50MB）のファイルを落としたときに受け取った量がほぼその大きさになること（2倍に数えていないこと）を確かめる
 
 ### 21.8 未確認
 

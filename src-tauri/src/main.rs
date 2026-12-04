@@ -5,7 +5,9 @@
 use chrono::Local;
 use livecanary_core::crash::{self, CrashList, Stage};
 use livecanary_core::facts::FactSheet;
+use livecanary_core::load::{Load, LoadView};
 use livecanary_core::monitor::Monitor;
+use livecanary_core::osprobe::load::{LoadReader, MEMORY_APPROXIMATE};
 use livecanary_core::probe::{self, Depth};
 use livecanary_core::report::{self, Report, State};
 use livecanary_core::rules::{self, Rule};
@@ -90,6 +92,10 @@ struct Inner {
     /// that failed does not stop the rest.
     health: selfcheck::Inputs,
     seen: Seen,
+    /// What the PC sends and how busy it is, for the graphs. Read on every look, also while a
+    /// stream is live (nothing is shown then), and kept in memory only.
+    load_reader: LoadReader,
+    load: Load,
 }
 
 struct Shared(Mutex<Inner>);
@@ -198,6 +204,8 @@ fn tick(app: &AppHandle) {
 
         crash::set_stage(Stage::Reading);
         let (sheet, log) = probe::take_with(now, depth, inner.sheet.as_ref());
+        let reading = inner.load_reader.read();
+        inner.load.add(reading);
         crash::set_stage(Stage::Judging);
         let history = inner.events.clone();
         let new_events = inner.monitor.observe(&sheet, log.as_ref(), now, &history);
@@ -267,6 +275,12 @@ fn guarded_tick(app: &AppHandle) {
 #[tauri::command]
 fn get_report(shared: tauri::State<Shared>) -> Result<Report, String> {
     lock(&shared).report.clone().ok_or_else(|| "still reading this PC".to_string())
+}
+
+/// The last 30 minutes of what the PC sent and how busy it was.
+#[tauri::command]
+fn get_load(shared: tauri::State<Shared>) -> LoadView {
+    lock(&shared).load.view()
 }
 
 #[tauri::command]
@@ -438,6 +452,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             get_report,
+            get_load,
             get_timeline,
             save_baseline,
             get_settings,
@@ -513,6 +528,8 @@ fn main() {
                 status_log: WriteLog::default(),
                 health,
                 seen: seen.value.unwrap_or_default(),
+                load_reader: LoadReader::new(),
+                load: Load::new(MEMORY_APPROXIMATE),
             })));
 
             let open = MenuItem::with_id(app, "open", "Open Livecanary", true, None::<&str>)?;

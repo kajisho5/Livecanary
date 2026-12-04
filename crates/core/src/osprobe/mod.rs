@@ -2,6 +2,7 @@
 
 use crate::facts::FactSheet;
 
+pub mod load;
 pub mod macos;
 pub mod windows;
 #[cfg(windows)]

@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import type { View } from "../App";
 import { openSource, openTarget } from "../backend";
 import { clock, headline, rowName, t } from "../i18n";
-import type { Finding, Lang, Notice, Report, Row } from "../types";
+import type { Finding, Lang, LoadView, Notice, Report, Row } from "../types";
 import { Button, Chip, Footer, Hero, Station, TextLink, TopBar } from "../ui";
+import { LoadLines } from "./Load";
 
 /** What a stop says. A stop with something to look at says what it is, not the name of the row. */
 function titleOf(row: Row, lang: Lang): { title: string; sub?: string } {
@@ -46,7 +47,7 @@ function FindingBody({ finding, lang, go, withTitle }: { finding: Finding; lang:
   );
 }
 
-function RowBody({ row, lang, go, onSaveBaseline }: { row: Row; lang: Lang; go: (v: View) => void; onSaveBaseline: () => void }) {
+function RowBody({ row, lang, load, go, onSaveBaseline }: { row: Row; lang: Lang; load: LoadView | null; go: (v: View) => void; onSaveBaseline: () => void }) {
   const loud = row.findings.filter((f) => f.level !== "info");
   const quiet = row.findings.filter((f) => f.level === "info");
   const last = row.events[row.events.length - 1];
@@ -76,6 +77,7 @@ function RowBody({ row, lang, go, onSaveBaseline }: { row: Row; lang: Lang; go: 
           <Button onClick={() => go({ name: "timeline" })}>{t(lang, "seeTimeline")}</Button>
         </Buttons>
       )}
+      {row.id === "signs" && load && <LoadLines lang={lang} view={load} onOpen={() => go({ name: "load" })} />}
       {row.id === "changes" && row.changes.length > 0 && (
         <Buttons>
           <Button variant={row.status === "check" ? "solid" : "outline"} onClick={() => go({ name: "changes" })}>
@@ -102,12 +104,15 @@ function RowBody({ row, lang, go, onSaveBaseline }: { row: Row; lang: Lang; go: 
 export function Checklist({
   lang,
   report,
+  load,
   notices,
   go,
   onSaveBaseline,
 }: {
   lang: Lang;
   report: Report;
+  /** What the PC sends and how busy it is. Null until it could be fetched. */
+  load: LoadView | null;
   /** Things about Livecanary itself. Each is one more stop, put first on the line. */
   notices: Notice[];
   go: (v: View) => void;
@@ -142,7 +147,7 @@ export function Checklist({
             const { title, sub } = titleOf(row, lang);
             return (
               <Station key={row.id} status={row.status} lang={lang} title={title} sub={sub} first={index === 0 && notices.length === 0} last={index === report.rows.length - 1}>
-                <RowBody row={row} lang={lang} go={go} onSaveBaseline={onSaveBaseline} />
+                <RowBody row={row} lang={lang} load={load} go={go} onSaveBaseline={onSaveBaseline} />
               </Station>
             );
           })}

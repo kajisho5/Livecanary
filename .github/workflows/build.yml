@@ -52,7 +52,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      - name: Core tests (on Windows, also what the real Windows API returns)
+      - name: Core tests (also what the real Windows or macOS API returns)
+        # The graph test downloads a file of known size and checks the bytes the PC counted.
+        # Only this check uses the network; the app itself never does.
+        env:
+          LIVECANARY_REAL_DOWNLOAD: https://speed.cloudflare.com/__down?bytes=50000000
         run: cargo test -p livecanary-core -- --nocapture
       - name: Run the read-only probe on this machine
         shell: bash

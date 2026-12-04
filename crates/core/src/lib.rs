@@ -7,6 +7,7 @@
 pub mod audio;
 pub mod crash;
 pub mod facts;
+pub mod load;
 pub mod monitor;
 pub mod obsconfig;
 pub mod obslog;

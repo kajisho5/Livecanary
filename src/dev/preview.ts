@@ -1,9 +1,10 @@
 // Design preview data, used only when the window is opened in a plain browser during
 // development (`npm run dev`). It is not included in the app. Every device name is made up.
 // Choose a scene with ?scene=check|clear|alert|waiting|audio|crashed|damaged and a language
-// with ?lang=ja.
+// with ?lang=ja. The graphs of the PC take ?load=mac (no GPU, memory worked out) or
+// ?load=starting (nothing read yet).
 
-import type { CrashList, Finding, Part, Report, Row, SelfReport, Settings, TimelineEvent } from "../types";
+import type { CrashList, Finding, LoadPoint, LoadView, Part, Report, Row, SelfReport, Settings, TimelineEvent } from "../types";
 
 const params = new URLSearchParams(window.location.search);
 const scene = params.get("scene") ?? "check";
@@ -233,3 +234,57 @@ export const selfReport = (): SelfReport => ({
 });
 export const crashes = (): CrashList => (scene === "crashed" ? crashList : { records: [], unreadable: 0 });
 export const exportRecords = (): string => "livecanary-records-20261204-120000.txt";
+
+// ---- The graphs of the PC: 30 minutes, one point every 5 seconds, up to 14:40 ----
+
+const loadScene = params.get("load");
+
+function random(seed: number) {
+  let s = seed;
+  return () => {
+    s = (s + 0x6d2b79f5) | 0;
+    let x = Math.imul(s ^ (s >>> 15), 1 | s);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function series(seed: number, base: number, wobble: number, shape: (i: number) => number = () => 0): number[] {
+  const r = random(seed);
+  let drift = 0;
+  return Array.from({ length: 361 }, (_, i) => {
+    drift = drift * 0.9 + (r() - 0.5) * wobble;
+    return Math.max(0, base + drift + shape(i));
+  });
+}
+
+export const load = (): LoadView => {
+  const end = Date.parse("2026-12-04T14:40:00+09:00");
+  // Written in Japan time whatever the time zone of the browser, as the app writes local time.
+  const at = (i: number) => `${new Date(end - (360 - i) * 5000 + 9 * 3600_000).toISOString().slice(0, 19)}+09:00`;
+  // Nimbus Audio 8 dropped out at 14:32:10 (point 266): the upload dips for about 40 seconds.
+  const dip = (i: number) => (i >= 266 && i < 274 ? -4.1 : 0);
+  const sending = series(1, 6.2, 0.5, dip);
+  const receiving = series(2, 0.6, 0.4);
+  const cpu = series(3, 42, 9, (i) => (i >= 264 && i < 276 ? 14 : 0));
+  const gpu = series(4, 51, 8);
+  const memory = series(5, 58, 0.6, (i) => (i * 5) / 361);
+  const mac = loadScene === "mac";
+  const points: LoadPoint[] =
+    loadScene === "starting"
+      ? []
+      : sending.map((_, i) => ({
+          at: at(i),
+          sending: sending[i],
+          receiving: receiving[i],
+          cpu: Math.min(cpu[i], 100),
+          gpu: mac ? null : Math.min(gpu[i], 100),
+          memory: Math.min(memory[i], 100),
+        }));
+  return {
+    every_seconds: 5,
+    points,
+    missing: { network: null, cpu: null, gpu: mac ? "macOS has no documented way to read GPU use" : null, memory: null },
+    memory_approximate: mac,
+  };
+};

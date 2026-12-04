@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { getReport, getSelf, getSettings, onReport, reportFonts, saveBaseline, setSettings } from "./backend";
+import { getLoad, getReport, getSelf, getSettings, onReport, reportFonts, saveBaseline, setSettings } from "./backend";
 import { Checklist } from "./views/Checklist";
 import { ChangesView, DetailsView, FixView, SettingsView, TimelineView } from "./views/Pages";
 import { CrashView, SelfCheckView } from "./views/Own";
+import { LoadPage } from "./views/Load";
 import { t } from "./i18n";
-import type { Finding, Report, SelfReport, Settings } from "./types";
+import type { Finding, LoadView, Report, SelfReport, Settings } from "./types";
 import { Button } from "./ui";
 
 export type View =
@@ -14,6 +15,7 @@ export type View =
   | { name: "timeline" }
   | { name: "settings"; review?: boolean }
   | { name: "details" }
+  | { name: "load" }
   | { name: "crash" }
   | { name: "selfcheck" };
 
@@ -33,6 +35,7 @@ export function App() {
   const [report, setReport] = useState<Report | null>(null);
   const [settings, setSettingsState] = useState<Settings | null>(null);
   const [own, setOwn] = useState<SelfReport | null>(null);
+  const [pcLoad, setPcLoad] = useState<LoadView | null>(null);
   const [view, setView] = useState<View>({ name: "checklist" });
   const [error, setError] = useState<string | null>(null);
 
@@ -54,8 +57,14 @@ export function App() {
     getSelf().then(setOwn, () => undefined);
   }, []);
 
+  // The graphs of the PC. Read again after every look; if they cannot be fetched, they are not shown.
+  const loadLoad = useCallback(() => {
+    getLoad().then(setPcLoad, () => undefined);
+  }, []);
+
   useEffect(() => {
     load();
+    loadLoad();
     // The self-check needs to know whether the built-in fonts arrived.
     void countFonts()
       .then(reportFonts)
@@ -63,9 +72,10 @@ export function App() {
     const stop = onReport((next) => {
       setReport(next);
       loadOwn();
+      loadLoad();
     });
     return () => void stop.then((off) => off());
-  }, [load, loadOwn]);
+  }, [load, loadOwn, loadLoad]);
 
   const lang = settings?.language ?? "en";
   useEffect(() => {
@@ -127,7 +137,9 @@ export function App() {
       return own ? <SelfCheckView lang={lang} check={own.check} go={setView} onBack={back} /> : <div className="p-5 text-sm text-mute">{t(lang, "loading")}</div>;
     case "details":
       return <DetailsView lang={lang} report={report} onBack={back} />;
+    case "load":
+      return <LoadPage lang={lang} view={pcLoad} onBack={back} />;
     default:
-      return <Checklist lang={lang} report={report} notices={own?.notices ?? []} go={setView} onSaveBaseline={keepBaseline} />;
+      return <Checklist lang={lang} report={report} load={pcLoad} notices={own?.notices ?? []} go={setView} onSaveBaseline={keepBaseline} />;
   }
 }
