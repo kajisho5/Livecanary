@@ -8,6 +8,7 @@ use livecanary_core::monitor::Monitor;
 use livecanary_core::probe::{self, Depth};
 use livecanary_core::report::{self, Report, State};
 use livecanary_core::rules::{self, Rule};
+use livecanary_core::statusfile::{self, WriteLog};
 use livecanary_core::timeline::{self, Event};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -54,6 +55,8 @@ struct Inner {
     events: Vec<Event>,
     monitor: Monitor,
     ticks: u64,
+    /// Whether the last write of `status.json` worked.
+    status_log: WriteLog,
     /// Problems with Livecanary's own files, shown instead of being swallowed.
     trouble: Option<String>,
 }
@@ -139,6 +142,19 @@ fn tick(app: &AppHandle) {
         }
 
         let report = report::build(&sheet, &inner.rules, inner.baseline.as_ref(), &inner.events, now);
+
+        // The same result, in a fixed shape, for other programs on this PC. If it cannot be
+        // written, Livecanary carries on and puts the reason into its own record.
+        let status = statusfile::build(&report, &sheet, &inner.rules, env!("CARGO_PKG_VERSION"), Local::now());
+        let outcome = statusfile::write(&inner.dir, &status);
+        if let Some(event) = inner.status_log.note(outcome, now) {
+            inner.events.push(event);
+            timeline::prune(&mut inner.events, now);
+            if let Err(why) = timeline::save(&inner.dir.join("timeline.json"), &inner.events) {
+                inner.trouble = Some(why);
+            }
+        }
+
         let before = inner.report.as_ref().map(|r| rank(r.state)).unwrap_or(0);
         let worse = rank(report.state) > before;
         // While a stream is live nothing may appear on screen, unless the user asked for alerts.
@@ -317,6 +333,7 @@ fn main() {
                 events,
                 monitor: Monitor::default(),
                 ticks: 0,
+                status_log: WriteLog::default(),
                 trouble,
             })));
 

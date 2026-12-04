@@ -69,6 +69,13 @@ which is also handy when asking someone (or an AI agent) for help:
 cargo run -p livecanary-core --bin livecanary-probe -- --pretty
 ```
 
+## The status file
+
+Livecanary writes its current result (`clear`, `look`, `alert` or `unknown`, and the rules that
+found something) into `status.json` in its own data folder, so that another program on the same
+PC, such as Livecarrier, can read it. It holds rule results only. Nothing is sent anywhere. See
+[`docs/status-file.md`](docs/status-file.md).
+
 ## Rules
 
 Rules live in [`rules/`](rules) as plain JSON. A rule is data only and cannot run anything. Every

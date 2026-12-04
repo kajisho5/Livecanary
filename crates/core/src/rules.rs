@@ -140,6 +140,29 @@ fn obs_matches(range: &Option<String>, sheet: &FactSheet) -> bool {
     semver::Version::parse(&padded).is_ok_and(|v| req.matches(&v))
 }
 
+/// The rules for this system that could not be judged: a fact they depend on was not confirmed,
+/// and no confirmed fact already rules them out. Such a rule did not find anything, but it did
+/// not clear anything either.
+pub fn undecided(rules: &[Rule], sheet: &FactSheet) -> Vec<String> {
+    let mut ids = Vec::new();
+    for rule in rules {
+        if rule.os != "any" && rule.os != sheet.os {
+            continue;
+        }
+        let ruled_out = rule.when.iter().any(|c| sheet.get(&c.fact).is_some() && !holds(c, sheet))
+            || (sheet.get_str("obs.version").is_some() && !obs_matches(&rule.obs, sheet));
+        if ruled_out {
+            continue;
+        }
+        let missing_fact = rule.when.iter().any(|c| sheet.get(&c.fact).is_none());
+        let missing_version = rule.obs.is_some() && sheet.get_str("obs.version").is_none();
+        if missing_fact || missing_version {
+            ids.push(rule.id.clone());
+        }
+    }
+    ids
+}
+
 pub fn evaluate(rules: &[Rule], sheet: &FactSheet, today: chrono::NaiveDate) -> Vec<Finding> {
     let mut findings = Vec::new();
     for rule in rules {

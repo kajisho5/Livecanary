@@ -18,6 +18,8 @@ pub enum EventKind {
     DeviceReturned,
     ObsLostDevice,
     AudioLag,
+    /// Livecanary could not write its own `status.json`.
+    StatusFileNotWritten,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]

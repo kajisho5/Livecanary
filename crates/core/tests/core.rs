@@ -5,6 +5,7 @@ use livecanary_core::obslog::{self, LogEventKind};
 use livecanary_core::osprobe::{macos, windows};
 use livecanary_core::report::{self, RowStatus, State};
 use livecanary_core::rules::{self, Level};
+use livecanary_core::statusfile::{self, StatusLevel};
 use livecanary_core::timeline::{self, EventKind};
 use livecanary_core::{obsconfig, probe, snapshot};
 use serde_json::{json, Value};
@@ -489,4 +490,141 @@ fn a_lighter_look_keeps_what_the_last_full_look_found() {
     assert_eq!(sheet.get("power.usb_selective_suspend_ac"), previous.get("power.usb_selective_suspend_ac"));
     assert_eq!(sheet.get_str("os.version"), Some("Windows 11"));
     assert!(sheet.facts.contains_key("obs.running"), "the OBS process is looked at every time");
+}
+
+// ---- The status file -----------------------------------------------------------------------
+
+/// A Windows PC on which every bundled rule could be judged.
+fn judged_sheet() -> FactSheet {
+    let mut sheet = windows_sheet();
+    sheet.confirm("obs.recording_format", "mkv", "test");
+    sheet.confirm("obs.running_as_admin", true, "test");
+    sheet
+}
+
+fn status_for(sheet: &FactSheet, events: &[timeline::Event]) -> statusfile::StatusFile {
+    let all = rules::bundled();
+    let report = report::build(sheet, &all, None, events, noon());
+    statusfile::build(&report, sheet, &all, "9.9.9", noon() + Duration::seconds(2))
+}
+
+#[test]
+fn the_status_file_has_format_1_and_exactly_the_documented_fields() {
+    let mut sheet = judged_sheet();
+    sheet.confirm("power.usb_selective_suspend_ac", 1, "test");
+    let status = status_for(&sheet, &[]);
+    assert_eq!(statusfile::FORMAT, 1);
+    assert_eq!(status.level, StatusLevel::Look);
+
+    let value = serde_json::to_value(&status).unwrap();
+    let object = value.as_object().unwrap();
+    let mut keys: Vec<&str> = object.keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["app_version", "checked_at", "findings", "format", "level", "written_at"]);
+    assert_eq!(value["format"], json!(1));
+    assert_eq!(value["app_version"], json!("9.9.9"));
+    assert_eq!(value["checked_at"], json!("2026-12-04T12:00:00+09:00"), "the time of the look, not of the write");
+    assert_eq!(DateTime::parse_from_rfc3339(value["written_at"].as_str().unwrap()).unwrap(), noon() + Duration::seconds(2));
+    assert_eq!(value["level"], json!("look"));
+
+    let findings = value["findings"].as_array().unwrap();
+    assert_eq!(findings.len(), 1);
+    let mut keys: Vec<&str> = findings[0].as_object().unwrap().keys().map(String::as_str).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["id", "level", "text"]);
+    assert_eq!(findings[0]["id"], json!("win-usb-selective-suspend"));
+    assert_eq!(findings[0]["level"], json!("look"));
+    assert_eq!(findings[0]["text"]["en"], json!("USB power saving is on"));
+    assert_eq!(findings[0]["text"]["ja"], json!("USBの省電力が有効です"));
+
+    // Rule results only: nothing about the devices on this PC gets into the file.
+    let text = serde_json::to_string(&status).unwrap();
+    assert!(!text.contains("Delta Capture") && !text.contains("Nimbus") && !text.contains("USB\\\\A1"));
+}
+
+#[test]
+fn the_status_level_is_unknown_when_a_rule_could_not_be_judged() {
+    assert_eq!(status_for(&judged_sheet(), &[]).level, StatusLevel::Clear);
+
+    // The power setting could not be read: nothing was found, but nothing was cleared either.
+    let mut sheet = judged_sheet();
+    sheet.unknown("power.usb_selective_suspend_ac", "powercfg exited with 1");
+    let status = status_for(&sheet, &[]);
+    assert_eq!(status.level, StatusLevel::Unknown);
+    assert!(status.findings.is_empty());
+
+    // Nothing could be read at all.
+    let bare = FactSheet::new("windows", "2026-12-04T12:00:00+09:00");
+    assert_eq!(status_for(&bare, &[]).level, StatusLevel::Unknown);
+
+    // A finding is still reported when something else is unknown.
+    let mut sheet = judged_sheet();
+    sheet.unknown("obs.running_as_admin", "the OBS log does not say");
+    sheet.confirm("power.usb_selective_suspend_ac", 1, "test");
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Look);
+
+    // A rule for another system, or one a confirmed fact already rules out, is not "unknown".
+    let mut mac = FactSheet::new("macos", "2026-12-04T12:00:00+09:00");
+    mac.confirm("obs.recording_format", "mkv", "test");
+    assert_eq!(status_for(&mac, &[]).level, StatusLevel::Clear);
+}
+
+#[test]
+fn an_incident_right_now_makes_the_status_an_alert() {
+    let mut sheet = judged_sheet();
+    sheet.confirm("obs.running", false, "test");
+    let stopped = timeline::Event {
+        at: (noon() - Duration::minutes(1)).to_rfc3339(),
+        kind: EventKind::ObsStoppedWhileLive,
+        level: Level::Critical,
+        text: livecanary_core::text::Text::new("OBS stopped while live", "配信中にOBSが止まりました"),
+        device: None,
+        clue: None,
+    };
+    let status = status_for(&sheet, &[stopped]);
+    assert_eq!(status.level, StatusLevel::Alert);
+    assert!(status.findings.is_empty(), "findings are rule results only");
+}
+
+#[test]
+fn the_status_file_is_replaced_whole_and_a_failed_write_stops_nothing() {
+    let dir = std::env::temp_dir().join(format!("livecanary-status-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut log = statusfile::WriteLog::default();
+
+    // Written, then written again over the first one. No temporary file is left behind.
+    let first = status_for(&judged_sheet(), &[]);
+    assert!(log.note(statusfile::write(&dir, &first), noon()).is_none());
+    let mut sheet = judged_sheet();
+    sheet.confirm("power.usb_selective_suspend_ac", 1, "test");
+    let second = status_for(&sheet, &[]);
+    assert!(log.note(statusfile::write(&dir, &second), noon()).is_none());
+    let read: statusfile::StatusFile = serde_json::from_str(&std::fs::read_to_string(dir.join("status.json")).unwrap()).unwrap();
+    assert_eq!(read, second);
+    let names: Vec<String> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(names, ["status.json"]);
+
+    // The folder is gone: writing fails. The failure comes back as a value, the reason goes
+    // into the record once, and the next look carries on.
+    std::fs::remove_dir_all(&dir).unwrap();
+    let outcome = statusfile::write(&dir, &second);
+    assert!(outcome.is_err());
+    let event = log.note(outcome, noon()).expect("the first failure is written into the record");
+    assert_eq!(event.kind, EventKind::StatusFileNotWritten);
+    assert_eq!(event.level, Level::Info);
+    assert!(event.text.en.contains("could not write status.json"));
+    assert!(log.failing().is_some());
+    assert!(log.note(statusfile::write(&dir, &second), noon()).is_none(), "the same failure is not recorded on every look");
+
+    // Something is in the way of the file itself: a different reason, recorded once more.
+    std::fs::create_dir_all(dir.join("status.json")).unwrap();
+    let event = log.note(statusfile::write(&dir, &second), noon()).expect("a new reason is recorded");
+    assert!(event.text.en.contains("could not put status.json in place"));
+
+    // Once it works again, the failure is forgotten.
+    std::fs::remove_dir_all(dir.join("status.json")).unwrap();
+    assert!(log.note(statusfile::write(&dir, &second), noon()).is_none());
+    assert!(log.failing().is_none());
+    std::fs::remove_dir_all(&dir).unwrap();
 }

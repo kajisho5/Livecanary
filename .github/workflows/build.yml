@@ -106,6 +106,17 @@ jobs:
           test -f "$data/settings.json" || { echo "the window never reached the app"; kill "$pid"; exit 1; }
           cat "$data/settings.json"
           grep -q '"language_chosen": true' "$data/settings.json"
+          # The result file for other programs: written, whole, and without this machine's names.
+          test -f "$data/status.json" || { echo "status.json was not written"; kill "$pid"; exit 1; }
+          cat "$data/status.json"
+          grep -q '"format": 1' "$data/status.json"
+          host="${COMPUTERNAME:-$(hostname -s)}"
+          user="${USERNAME:-$(id -un)}"
+          test -n "$host" && test -n "$user"
+          echo "checking that status.json names neither '$host' nor '$user'"
+          if grep -qiF -e "$host" -e "$user" "$data/status.json"; then
+            echo "status.json contains the machine name or the user name"; kill "$pid"; exit 1
+          fi
           kill "$pid"
       - uses: actions/upload-artifact@v7
         with:
