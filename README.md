@@ -53,7 +53,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.7.0 (nine files; three of them make up the USB check):
+last read. These are all the rules in version 0.8.0 (nine files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -165,7 +165,7 @@ There is no Intel Mac build and no Linux build.
 
 ## Status
 
-**Version 0.7.0, an early build.** Read this before relying on it.
+**Version 0.8.0, an early build.** Read this before relying on it.
 
 Checked:
 
