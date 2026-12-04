@@ -30,20 +30,19 @@ jobs:
           current=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name' 2>/dev/null || true)
           echo "latest now: ${current:-none}"
           cutoff=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          # The newest pre-release that is not a draft and has a plain version (no "-beta").
-          # An older pre-release is never promoted: a newer one replaced it, often because it
-          # was found wrong. The newest one waits until it is 3 days old.
-          newest=$(echo "$releases" | jq -c '
+          # The newest pre-release that is at least 3 days old, is not a draft and has a plain
+          # version (no "-beta"). A newer one that is younger waits for its own 3 days: when
+          # versions come out more often than every 3 days, the latest still moves on, a few
+          # days behind. A version found wrong is deleted, or made a draft, within its 3 days.
+          newest=$(echo "$releases" | jq -c --arg cutoff "$cutoff" '
             [ .[] | select(.prerelease and (.draft | not))
+                  | select(.published_at <= $cutoff)
                   | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) ]
             | sort_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) | last // empty')
           if [ -z "$newest" ]; then
-            echo "nothing to promote"; exit 0
+            echo "no pre-release is 3 days old yet"; exit 0
           fi
           candidate=$(echo "$newest" | jq -r '.tag_name')
-          if [ "$(echo "$newest" | jq -r --arg cutoff "$cutoff" '.published_at <= $cutoff')" != "true" ]; then
-            echo "$candidate is not 3 days old yet"; exit 0
-          fi
           if [ -n "$current" ]; then
             newer=$(printf '%s\n%s\n' "${current#v}" "${candidate#v}" | sort -V | tail -n1)
             if [ "$newer" != "${candidate#v}" ] || [ "$current" = "$candidate" ]; then

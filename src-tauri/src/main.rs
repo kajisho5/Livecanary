@@ -70,6 +70,10 @@ struct Settings {
     #[serde(default)]
     language_chosen: bool,
     show_alerts_while_live: bool,
+    /// Keep the window down and ask nothing while OBS is open, live or not: a stream from a
+    /// plugin does not show in OBS's log. On unless the user turns it off.
+    #[serde(default = "on")]
+    quiet_while_obs_open: bool,
     autostart: bool,
     /// Whether Livecanary may ask GitHub once a day for a new version. Nothing is asked until
     /// the user allows it.
@@ -77,9 +81,20 @@ struct Settings {
     updates: Consent,
 }
 
+fn on() -> bool {
+    true
+}
+
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), language_chosen: false, show_alerts_while_live: false, autostart: true, updates: Consent::NotAsked }
+        Settings {
+            language: "en".into(),
+            language_chosen: false,
+            show_alerts_while_live: false,
+            quiet_while_obs_open: true,
+            autostart: true,
+            updates: Consent::NotAsked,
+        }
     }
 }
 
@@ -259,11 +274,8 @@ fn tick(app: &AppHandle) {
         // The first look of a start only sets the tray: the window does not come up by itself
         // each time the PC starts. Later looks bring it up when the state gets worse.
         let worse = inner.report.as_ref().is_some_and(|r| rank(report.state) > rank(r.state));
-        // While a stream is live nothing may appear on screen, unless the user asked for alerts.
-        // A stream that could not be read might be live: the window only comes up when it is
-        // known that nothing is live.
-        let not_live = sheet.get_bool("obs.running") == Some(false) || sheet.get_bool("obs.streaming") == Some(false);
-        let may_show = not_live || (report.state == State::Alert && inner.settings.show_alerts_while_live);
+        let settings = &inner.settings;
+        let may_show = update::may_pop_up(&sheet, report.state == State::Alert, settings.show_alerts_while_live, settings.quiet_while_obs_open);
         inner.on_air = update::on_air(&sheet);
         inner.sheet = Some(sheet);
         inner.report = Some(report.clone());
@@ -295,6 +307,8 @@ fn look_inputs(inner: &Inner) -> LookInputs {
         consent: inner.settings.updates,
         on_air: inner.on_air,
         settings_from_copy: settings_from_copy(&inner.health),
+        obs_open: inner.sheet.as_ref().and_then(|s| s.get_bool("obs.running")),
+        quiet_while_obs_open: inner.settings.quiet_while_obs_open,
         last_looked: inner.looked.as_ref().and_then(Looked::at_time),
         now: Local::now(),
     }

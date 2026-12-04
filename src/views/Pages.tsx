@@ -233,6 +233,14 @@ export function SettingsView({
         label={t(lang, "alsoAlerts")}
         sub={t(lang, "alsoAlertsSub")}
       />
+      <Choice
+        type="checkbox"
+        name="quietObsOpen"
+        checked={settings.quiet_while_obs_open}
+        onChange={(quiet_while_obs_open) => onChange({ ...settings, quiet_while_obs_open })}
+        label={t(lang, "quietObsOpen")}
+        sub={t(lang, "quietObsOpenSub")}
+      />
       <UpdateSettings
         lang={lang}
         view={update}

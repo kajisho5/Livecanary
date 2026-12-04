@@ -54,6 +54,9 @@ pub enum Why {
     OnAirNotKnown,
     /// The settings in use came from a copy, so the user's last choice is not known for sure.
     SettingsFromCopy,
+    /// OBS is open and the user chose to keep quiet while it is: a stream from a plugin does not
+    /// show in OBS's log.
+    ObsOpen,
     TooSoon,
 }
 
@@ -68,6 +71,10 @@ pub struct LookInputs {
     pub consent: Consent,
     pub on_air: OnAir,
     pub settings_from_copy: bool,
+    /// Whether OBS is running, if that could be read.
+    pub obs_open: Option<bool>,
+    /// The user's setting: nothing on screen and no asking while OBS is open.
+    pub quiet_while_obs_open: bool,
     pub last_looked: Option<DateTime<Local>>,
     pub now: DateTime<Local>,
 }
@@ -82,8 +89,18 @@ fn may_connect(inputs: &LookInputs) -> Look {
     match inputs.on_air {
         OnAir::Yes => Look::Wait(Why::OnAir),
         OnAir::Unknown => Look::Wait(Why::OnAirNotKnown),
+        OnAir::No if inputs.quiet_while_obs_open && inputs.obs_open != Some(false) => Look::Wait(Why::ObsOpen),
         OnAir::No => Look::Go,
     }
+}
+
+/// Whether the window may come up by itself after a look. While a stream may be live nothing
+/// appears, unless the user asked to see alerts then. A stream from a plugin does not show in
+/// OBS's log, so the user can also keep the window down for as long as OBS is open.
+pub fn may_pop_up(sheet: &FactSheet, alert: bool, alerts_while_live: bool, quiet_while_obs_open: bool) -> bool {
+    let obs_closed = sheet.get_bool("obs.running") == Some(false);
+    let idle = obs_closed || (!quiet_while_obs_open && sheet.get_bool("obs.streaming") == Some(false));
+    idle || (alert && alerts_while_live)
 }
 
 /// Whether Livecanary may look for a new version on its own, now.
@@ -133,7 +150,15 @@ mod tests {
     }
 
     fn inputs() -> LookInputs {
-        LookInputs { consent: Consent::Allowed, on_air: OnAir::No, settings_from_copy: false, last_looked: None, now: now() }
+        LookInputs {
+            consent: Consent::Allowed,
+            on_air: OnAir::No,
+            settings_from_copy: false,
+            obs_open: Some(false),
+            quiet_while_obs_open: true,
+            last_looked: None,
+            now: now(),
+        }
     }
 
     fn v(text: &str) -> Version {
@@ -165,6 +190,31 @@ mod tests {
         assert_eq!(may_look(&LookInputs { on_air: OnAir::Yes, ..inputs() }), Look::Wait(Why::OnAir));
         assert_eq!(may_look(&LookInputs { on_air: OnAir::Unknown, ..inputs() }), Look::Wait(Why::OnAirNotKnown));
         assert_eq!(may_look_now(&LookInputs { on_air: OnAir::Yes, ..inputs() }), Look::Wait(Why::OnAir));
+    }
+
+    #[test]
+    fn not_while_obs_is_open_when_the_user_keeps_quiet_then() {
+        let open = LookInputs { obs_open: Some(true), ..inputs() };
+        assert_eq!(may_look(&open), Look::Wait(Why::ObsOpen));
+        assert_eq!(may_look_now(&open), Look::Wait(Why::ObsOpen));
+        assert_eq!(may_look(&LookInputs { obs_open: None, ..inputs() }), Look::Wait(Why::ObsOpen));
+        assert_eq!(may_look(&LookInputs { quiet_while_obs_open: false, ..open }), Look::Go);
+        assert_eq!(may_look(&inputs()), Look::Go, "OBS closed");
+    }
+
+    #[test]
+    fn the_window_stays_down_while_obs_is_open_when_the_user_keeps_quiet_then() {
+        let open_idle = sheet(&[("obs.running", Some(true)), ("obs.streaming", Some(false))]);
+        let closed = sheet(&[("obs.running", Some(false))]);
+        let live = sheet(&[("obs.running", Some(true)), ("obs.streaming", Some(true))]);
+        let unread = sheet(&[("obs.running", None)]);
+        assert!(may_pop_up(&open_idle, false, false, false));
+        assert!(!may_pop_up(&open_idle, false, false, true));
+        assert!(may_pop_up(&closed, false, false, true));
+        assert!(!may_pop_up(&live, false, false, false));
+        assert!(!may_pop_up(&unread, false, false, false));
+        assert!(may_pop_up(&live, true, true, true), "alerts the user asked to see while live");
+        assert!(!may_pop_up(&live, false, true, true), "only alerts");
     }
 
     #[test]

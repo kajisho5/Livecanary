@@ -97,6 +97,7 @@ export type Settings = {
   /** False until a language has been chosen; the window then picks the system's on first run. */
   language_chosen: boolean;
   show_alerts_while_live: boolean;
+  quiet_while_obs_open: boolean;
   autostart: boolean;
   /** Whether Livecanary may ask GitHub once a day for a new version. Nothing is asked until "allowed". */
   updates: Consent;
@@ -112,7 +113,7 @@ export type Outcome =
   | { kind: "newer"; release: Release; major: boolean }
   | { kind: "none_published" }
   | { kind: "failed"; why: string };
-export type WhyWait = "not_allowed" | "on_air" | "on_air_not_known" | "settings_from_copy" | "too_soon";
+export type WhyWait = "not_allowed" | "on_air" | "on_air_not_known" | "settings_from_copy" | "obs_open" | "too_soon";
 export type UpdateView = {
   consent: Consent;
   current: string;

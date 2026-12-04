@@ -182,6 +182,7 @@ let current: Settings = {
   language: params.get("lang") === "ja" ? "ja" : "en",
   language_chosen: true,
   show_alerts_while_live: false,
+  quiet_while_obs_open: true,
   autostart: true,
   updates: updateScene === "first" ? "not_asked" : updateScene === "off" ? "off" : "allowed",
 };

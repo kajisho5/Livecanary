@@ -48,13 +48,15 @@ The window is one checklist with five rows, read from top to bottom:
 5. **Changes.** What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements and exclusive mode per device, and the Communications setting (Windows).
 
 While a stream is live, nothing appears on screen: only the tray icon changes. You can choose to
-see alerts while live in Settings. Events are kept in a timeline on the PC for 30 days. The
+see alerts while live in Settings. A stream from a plugin is not in OBS's log, so by default the
+window also stays down, and no new version is looked for, for as long as OBS is open (you can turn
+this off in Settings). Events are kept in a timeline on the PC for 30 days. The
 window is in English and Japanese.
 
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 1.0.3 (13 files; three of them make up the USB check):
+last read. These are all the rules in version 1.1.0 (13 files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -193,7 +195,7 @@ There is no Linux build.
 
 ## Status
 
-**Version 1.0.3. Not yet tried on a real streaming PC.** Read this before relying on it.
+**Version 1.1.0. Not yet tried on a real streaming PC.** Read this before relying on it.
 
 Checked:
 
@@ -312,7 +314,7 @@ Livecanary is one of three tools for the streaming PC. They share one look.
 
 | Tool | What it is for | State |
 |---|---|---|
-| **Livecanary** | Reads the PC and OBS, and warns | Version 1.0.3 |
+| **Livecanary** | Reads the PC and OBS, and warns | Version 1.1.0 |
 | [Livecarrier](https://github.com/kajisho5/Livecarrier) | Sends a stream out, and nothing else | Design stage. Nothing to download yet |
 | [Livenest](https://github.com/kajisho5/Livenest) | Checks and sets up a PC for streaming, item by item | Design stage. Nothing to download yet |
 

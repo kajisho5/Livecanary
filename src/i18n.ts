@@ -49,6 +49,11 @@ const words = {
   },
   alsoAlerts: { en: "Also show alerts", ja: "異常のときは画面にも出す" },
   alsoAlertsSub: { en: "Only when something has gone wrong right now.", ja: "今まさに異常が起きたときだけ出します。" },
+  quietObsOpen: { en: "Keep quiet while OBS is open", ja: "OBSを開いているあいだは出さない" },
+  quietObsOpenSub: {
+    en: "A stream from a plugin is not in OBS's log, so Livecanary cannot tell that it is live. While OBS is open, the window does not come up by itself and no new version is looked for. The tray icon still changes.",
+    ja: "プラグインからの配信はOBSのログに残らないので、配信中だと分かりません。オンにすると、OBSを開いているあいだは窓を自分からは出さず、新しいバージョンも確認しません。トレイのアイコンは変わります。",
+  },
   general: { en: "General", ja: "全般" },
   autostart: { en: "Start with this PC", ja: "PCの起動時に自動で始める" },
   autostartSub: { en: "Sits in the tray.", ja: "トレイに常駐します。" },
@@ -167,6 +172,7 @@ const words = {
     en: "Not now: whether you are live or recording could not be read.",
     ja: "配信中か録画中かを読み取れていないので、いまは確認しません。",
   },
+  waitObsOpen: { en: "Not while OBS is open (your setting).", ja: "OBSを開いているあいだは確認しません（設定）。" },
   waitSettingsCopy: {
     en: "Not until the settings are reviewed (see the self-check).",
     ja: "設定を確かめるまでは確認しません（自己点検を見てください）。",

@@ -174,7 +174,7 @@ export function UpdateSettings({
 }) {
   const allowed = settings.updates === "allowed";
   const wait = view?.wait;
-  const waitText = wait === "on_air" ? t(lang, "waitOnAir") : wait === "on_air_not_known" ? t(lang, "waitOnAirNotKnown") : wait === "settings_from_copy" ? t(lang, "waitSettingsCopy") : null;
+  const waitText = wait === "on_air" ? t(lang, "waitOnAir") : wait === "on_air_not_known" ? t(lang, "waitOnAirNotKnown") : wait === "settings_from_copy" ? t(lang, "waitSettingsCopy") : wait === "obs_open" ? t(lang, "waitObsOpen") : null;
   return (
     <>
       <Heading>{t(lang, "updates")}</Heading>
