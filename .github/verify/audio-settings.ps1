@@ -48,14 +48,15 @@ function Find-TopWindow([string]$pattern, [int]$seconds = 20) {
   throw "no window like '$pattern' appeared. Top-level windows: $names"
 }
 
-function Find-All($root, $type) {
+function Find-All($root, [string]$kind) {
+  $type = $CT.GetField($kind).GetValue($null)
   $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $type)
   return @($root.FindAll($Scope::Descendants, $cond))
 }
 
-function Find-One($root, $type, [string]$pattern) {
-  $hit = Find-All $root $type | Where-Object { $_.Current.Name -like $pattern } | Select-Object -First 1
-  if (-not $hit) { throw "no $($type.ProgrammaticName) like '$pattern' in '$($root.Current.Name)'" }
+function Find-One($root, [string]$kind, [string]$pattern) {
+  $hit = Find-All $root $kind | Where-Object { $_.Current.Name -like $pattern } | Select-Object -First 1
+  if (-not $hit) { throw "no $kind like '$pattern' in '$($root.Current.Name)'" }
   return $hit
 }
 
@@ -162,7 +163,7 @@ function Open-Sound([int]$tab) {
 }
 
 function Close-Sound($window) {
-  Click-Button (Find-One $window $CT::Button 'OK')
+  Click-Button (Find-One $window 'Button' 'OK')
   Wait-Closed $window
 }
 
@@ -174,20 +175,20 @@ function Open-Advanced([int]$tab, [int]$index) {
   $item = $items[$index]
   $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
   Start-Sleep -Milliseconds 500
-  Click-Button (Find-One $sound $CT::Button 'Properties')
+  Click-Button (Find-One $sound 'Button' 'Properties')
   $props = Find-TopWindow '* Properties'
   Start-Sleep -Seconds 1
-  (Find-One $props $CT::TabItem 'Advanced').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  (Find-One $props 'TabItem' 'Advanced').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
   Start-Sleep -Seconds 1
   return @{
     sound = $sound; props = $props; item = ($item.Current.Name -replace "\s+", ' ')
-    allow = Find-One $props $CT::CheckBox 'Allow applications to take exclusive control*'
-    priority = Find-One $props $CT::CheckBox 'Give exclusive mode applications priority*'
+    allow = Find-One $props 'CheckBox' 'Allow applications to take exclusive control*'
+    priority = Find-One $props 'CheckBox' 'Give exclusive mode applications priority*'
   }
 }
 
 function Close-Advanced($ui) {
-  Click-Button (Find-One $ui.props $CT::Button 'OK')
+  Click-Button (Find-One $ui.props 'Button' 'OK')
   Wait-Closed $ui.props
   Close-Sound $ui.sound
   Start-Sleep -Seconds 2
