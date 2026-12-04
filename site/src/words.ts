@@ -1,6 +1,8 @@
 // The words of the landing page, in English and Japanese. Most sentences come from the README.
 
 import type { Lang } from "../../src/types";
+// The app's version, from the same file the release reads, so this page never names an old one.
+import { version } from "../../package.json";
 
 export type W = Record<Lang, string>;
 
@@ -20,8 +22,8 @@ export const w = {
   macSub: { en: "macOS (Apple silicon and Intel)", ja: "macOS（AppleシリコンとIntel）" },
   // new
   early: {
-    en: "Free and open source (MIT License). Version 0.10.0 is an early build: not yet tried on a real streaming PC, and the Windows installer is not signed.",
-    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.10.0 は試作の段階です。実際の配信PCではまだ試しておらず、Windows用のインストーラーには署名がありません。",
+    en: `Free and open source (MIT License). Version ${version} has not yet been tried on a real streaming PC, and the Windows installer is not signed.`,
+    ja: `無料で使えます（MITライセンスのオープンソース）。バージョン ${version} は、実際の配信PCではまだ試していません。Windows用のインストーラーには署名がありません。`,
   },
   whenTitle: { en: "For moments like these", ja: "こんなときのために" },
   when: [

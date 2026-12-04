@@ -54,7 +54,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.10.0 (13 files; three of them make up the USB check):
+last read. These are all the rules in version 1.0.0 (13 files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -193,7 +193,7 @@ There is no Linux build.
 
 ## Status
 
-**Version 0.10.0, an early build.** Read this before relying on it.
+**Version 1.0.0. Not yet tried on a real streaming PC.** Read this before relying on it.
 
 Checked:
 
@@ -312,7 +312,7 @@ Livecanary is one of three tools for the streaming PC. They share one look.
 
 | Tool | What it is for | State |
 |---|---|---|
-| **Livecanary** | Reads the PC and OBS, and warns | Version 0.5.0, early build |
+| **Livecanary** | Reads the PC and OBS, and warns | Version 1.0.0 |
 | [Livecarrier](https://github.com/kajisho5/Livecarrier) | Sends a stream out, and nothing else | Design stage. Nothing to download yet |
 | [Livenest](https://github.com/kajisho5/Livenest) | Checks and sets up a PC for streaming, item by item | Design stage. Nothing to download yet |
 
