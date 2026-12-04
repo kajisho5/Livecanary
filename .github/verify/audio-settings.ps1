@@ -7,7 +7,9 @@ param([string]$Out = "verify-out")
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+# UIAutomationClientsideProviders is what turns plain Win32 controls into buttons, lists and check
+# boxes for UI Automation. Without it every control shows up as a bare 'Pane'.
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders, System.Windows.Forms, System.Drawing
 Add-Type @"
 using System;
 using System.Runtime.InteropServices;
@@ -183,10 +185,11 @@ function Open-Advanced([int]$tab, [int]$index) {
   }
 }
 
-function Close-Advanced($ui) {
-  Click-Button (Find-One $ui.props 'Button' 'OK')
+function Close-Advanced($ui, [string]$with = 'OK') {
+  Click-Button (Find-One $ui.props 'Button' $with)
   Wait-Closed $ui.props
-  Close-Sound $ui.sound
+  Click-Button (Find-One $ui.sound 'Button' $with)
+  Wait-Closed $ui.sound
   Start-Sleep -Seconds 2
 }
 
@@ -225,7 +228,10 @@ foreach ($flow in @(@{ tab = 0; name = 'playback' }, @{ tab = 1; name = 'recordi
   Dump-Tree $ui.props
   Say "  allow=$(Toggle-State $ui.allow) priority=$(Toggle-State $ui.priority)"
   Shot "$($flow.name)-advanced-as-found"
-  Close-Advanced $ui
+  # Cancel, so that looking at the dialog cannot be what stores a value.
+  Close-Advanced $ui 'Cancel'
+  Say "  stored values after looking and pressing Cancel:"
+  Show-Endpoints
 
   Say "=== $($flow.name): clear 'Allow applications to take exclusive control of this device'"
   Flip $flow.tab 0 'allow' "$($flow.name)-allow-cleared" | Out-Null
@@ -245,7 +251,10 @@ $radios = Find-All $sound 'RadioButton'
 foreach ($r in $radios) {
   Say ("  '{0}' selected={1}" -f $r.Current.Name, $r.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected)
 }
-Close-Sound $sound
+Click-Button (Find-One $sound 'Button' 'Cancel')
+Wait-Closed $sound
+Say "  stored values after looking and pressing Cancel:"
+Show-Endpoints
 
 foreach ($choice in 'Do nothing', 'Mute all other sounds', 'Reduce the volume of other sounds by 50%', 'Reduce the volume of other sounds by 80%') {
   Say "=== communications tab: choose '$choice'"

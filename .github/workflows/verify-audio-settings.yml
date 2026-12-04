@@ -16,23 +16,24 @@ permissions:
 
 jobs:
   verify:
-    name: Change sound settings on ${{ matrix.os }} and read what Windows stored
+    name: Change sound settings on ${{ matrix.os }} (${{ matrix.driver }}) and read what Windows stored
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        driver: [scream, vbcable]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - name: Start the audio service and add a virtual audio device
         shell: powershell
-        run: .github/verify/virtual-audio.ps1
+        run: .github/verify/virtual-audio.ps1 -Driver ${{ matrix.driver }}
       - name: Change each setting in the Sound control panel and show what was stored
         shell: powershell
         run: .github/verify/audio-settings.ps1 -Out verify-out
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: verify-${{ matrix.os }}
+          name: verify-${{ matrix.os }}-${{ matrix.driver }}
           path: verify-out
           if-no-files-found: warn
