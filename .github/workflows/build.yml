@@ -149,6 +149,41 @@ jobs:
             echo "status.json contains the machine name or the user name"; kill "$pid"; exit 1
           fi
           kill "$pid"
+      - name: Damage one of its own files, start again, and check that it carries on
+        shell: bash
+        run: |
+          # A file of its own that cannot be read must not stop Livecanary: it keeps the
+          # damaged file, runs with what it has, and still writes its result.
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            data="$APPDATA/com.seventhwell.livecanary"
+            app=./target/release/livecanary.exe
+          else
+            data="$HOME/Library/Application Support/com.seventhwell.livecanary"
+            app=./target/release/livecanary
+          fi
+          grep -q '"format": 1' "$data/settings.json" || { echo "settings.json has no format number"; exit 1; }
+          before=$(grep written_at "$data/status.json")
+          sleep 2
+          printf '{"format": 1, "data": {"langu' > "$data/settings.json"
+          "$app" &
+          pid=$!
+          for i in $(seq 1 30); do
+            [ -f "$data/settings.json.damaged" ] && { [ -f "$data/settings.json" ] || [ -f "$data/settings.json.good" ]; } && break
+            sleep 2
+          done
+          kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+          ls -la "$data"
+          test -f "$data/settings.json.damaged" || { echo "the damaged file was not kept"; kill "$pid"; exit 1; }
+          grep -q '"langu$' "$data/settings.json.damaged" || { echo "the damaged file was changed"; kill "$pid"; exit 1; }
+          # With no copy to fall back on, the window chooses the language again and saves.
+          test -f "$data/settings.json" && grep -q '"language_chosen": true' "$data/settings.json" || { echo "settings were not saved again"; kill "$pid"; exit 1; }
+          after=$(grep written_at "$data/status.json")
+          [ "$before" != "$after" ] || { echo "status.json was not written again"; kill "$pid"; exit 1; }
+          # Nothing stopped unexpectedly in these runs, so there is no crash record.
+          if [ -n "$(ls "$data/crashes" 2>/dev/null)" ]; then
+            echo "a crash record was written:"; cat "$data/crashes"/*; kill "$pid"; exit 1
+          fi
+          kill "$pid"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}

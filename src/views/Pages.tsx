@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { View } from "../App";
 import { getTimeline, openSource, openTarget } from "../backend";
 import { clock, dayAndClock, t } from "../i18n";
 import type { Finding, Lang, Report, Settings, TimelineEvent } from "../types";
@@ -191,11 +192,15 @@ function Choice({
 export function SettingsView({
   lang,
   settings,
+  crashRecords,
+  go,
   onChange,
   onBack,
 }: {
   lang: Lang;
   settings: Settings;
+  crashRecords: number;
+  go: (v: View) => void;
   onChange: (next: Settings) => void;
   onBack: () => void;
 }) {
@@ -240,6 +245,14 @@ export function SettingsView({
           <option value="en">English</option>
           <option value="ja">日本語</option>
         </select>
+      </div>
+      <Section>{t(lang, "trouble")}</Section>
+      <div className="flex flex-col">
+        <TextLink onClick={() => go({ name: "crash" })}>
+          {t(lang, "crashLink")}
+          {lang === "ja" ? `（${crashRecords}件）` : ` (${crashRecords})`}
+        </TextLink>
+        <TextLink onClick={() => go({ name: "selfcheck" })}>{t(lang, "selfLink")}</TextLink>
       </div>
       <p className="m-0 grow border-t border-edge pt-4 text-sm leading-normal text-mute">{t(lang, "thirdParty")}</p>
     </Page>

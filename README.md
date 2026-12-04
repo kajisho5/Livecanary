@@ -53,7 +53,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.4.0 (six files; three of them make up the USB check):
+last read. These are all the rules in version 0.5.0 (six files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -87,9 +87,9 @@ Livecanary does not read settings by an undocumented method.
 ## What it never does
 
 - **It never changes a setting** in OBS or on the PC. It shows the steps and can open the right
-  settings screen; you make the change. The only things it writes are its own files (settings,
-  baseline, timeline, `status.json`) and its own start-with-the-PC entry, which you can turn off
-  in Settings.
+  settings screen; you make the change. The only things it writes are its own files in its own
+  data folder (settings, baseline, timeline, `status.json`, a copy of each of the first three,
+  and its crash records) and its own start-with-the-PC entry, which you can turn off in Settings.
 - **It never connects to the network.** Nothing about your PC is sent anywhere. Fonts are inside
   the app. There is no usage reporting and no update check.
 - **It never reads your stream key.** The OBS file that holds it (`service.json`) is never opened.
@@ -118,7 +118,7 @@ There is no Intel Mac build and no Linux build.
 
 ## Status
 
-**Version 0.4.0, an early build.** Read this before relying on it.
+**Version 0.5.0, an early build.** Read this before relying on it.
 
 Checked:
 
@@ -129,6 +129,8 @@ Checked:
   still read after it was hidden with `powercfg`.
 - Every screen was opened in a browser at the window's size, in English and Japanese, with
   sample data.
+- On GitHub's Windows and macOS machines, the built app's settings file was damaged on purpose
+  and the app was started again: it kept running, kept the damaged file and wrote its result.
 
 Not checked:
 
@@ -138,6 +140,10 @@ Not checked:
   devices, so this has not been seen working.
 - A PC whose power plan really lacks the USB setting (only a made-up setting was tried).
 - The window and tray icons on a real Windows or Mac desktop.
+- **A real crash of the built app.** Writing a crash record is tested in the core's tests on
+  Windows, macOS and Linux, not by crashing the app itself. A stop that leaves no chance to
+  write (the process is killed, the PC loses power) leaves no record.
+- Whether the built app's window reports its fonts correctly (seen only in a browser).
 - How much load it adds. Livecanary looks every 5 seconds, lists devices every 15 seconds
   (every 30 seconds while live) using PowerShell on Windows and `system_profiler` on macOS.
 
@@ -148,6 +154,23 @@ rules without a new version, per-device power settings, automatic baselines.
 **Clear is not a guarantee.** "Nothing to look at" means the rules Livecanary has found no sign
 of trouble on this PC. It does not mean the show is safe. Each version's details are in
 [`docs/release-notes/`](docs/release-notes).
+
+## When Livecanary itself has a problem
+
+Livecanary is meant to keep looking even when a part of it fails.
+
+- **Its own files.** Settings, the baseline and the timeline are written under another name and
+  then moved into place, so a file is never half-written. The content being replaced is kept as
+  a copy (`settings.json.good`). If a file cannot be read, the copy is used, the unreadable file
+  is kept (`settings.json.damaged`), and the window says so. Nothing is silently reset.
+- **Self-check.** When it starts, Livecanary checks that its built-in fonts and rules loaded,
+  that its files could be read and that its data folder can be written. A part that failed is
+  shown first on the checklist; the other checks carry on. See Settings, then Self-check.
+- **Crash records.** If a part of Livecanary stops unexpectedly, it writes a record into its
+  data folder (`crashes/`), kept for 30 days. Nothing is sent. Settings, then Crash records,
+  can put the records into one text file in the `exports` folder for you to read and, if you
+  choose, to hand to someone. The error text can hold folder names and device names.
+- While you are live or recording, none of this appears on screen.
 
 ## The status file
 
@@ -204,7 +227,7 @@ Livecanary is one of three tools for the streaming PC. They share one look.
 
 | Tool | What it is for | State |
 |---|---|---|
-| **Livecanary** | Reads the PC and OBS, and warns | Version 0.4.0, early build |
+| **Livecanary** | Reads the PC and OBS, and warns | Version 0.5.0, early build |
 | [Livecarrier](https://github.com/kajisho5/Livecarrier) | Sends a stream out, and nothing else | Design stage. Nothing to download yet |
 | [Livenest](https://github.com/kajisho5/Livenest) | Checks and sets up a PC for streaming, item by item | Design stage. Nothing to download yet |
 

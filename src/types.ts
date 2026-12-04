@@ -66,6 +66,28 @@ export type Report = {
   baseline_at: string | null;
 };
 
+/** Livecanary's own parts, as checked when it started. See crates/core/src/selfcheck.rs. */
+export type PartId = "fonts" | "rules" | "settings" | "baseline" | "timeline" | "data_folder" | "looking";
+export type Part = { id: PartId; status: RowStatus; detail: Text; action?: string | null };
+export type SelfCheck = { checked_at: string; parts: Part[] };
+
+/** Something about Livecanary itself to look at. Shown first on the checklist. */
+export type Notice = { kind: string; title: Text; text: Text; action: "crash" | "selfcheck" };
+
+export type SelfReport = { check: SelfCheck; notices: Notice[]; crash_records: number };
+
+export type CrashStage = "starting" | "reading" | "judging" | "saving" | "other";
+export type CrashRecord = {
+  format: number;
+  at: string;
+  app_version: string;
+  os: string;
+  stage: CrashStage;
+  message: string;
+  location?: string | null;
+};
+export type CrashList = { records: CrashRecord[]; unreadable: number };
+
 export type Settings = {
   language: Lang;
   /** False until a language has been chosen; the window then picks the system's on first run. */
