@@ -255,8 +255,9 @@ fn tick(app: &AppHandle) {
         }
         crash::set_stage(Stage::Other);
 
-        let before = inner.report.as_ref().map(|r| rank(r.state)).unwrap_or(0);
-        let worse = rank(report.state) > before;
+        // The first look of a start only sets the tray: the window does not come up by itself
+        // each time the PC starts. Later looks bring it up when the state gets worse.
+        let worse = inner.report.as_ref().is_some_and(|r| rank(report.state) > rank(r.state));
         // While a stream is live nothing may appear on screen, unless the user asked for alerts.
         // A stream that could not be read might be live: the window only comes up when it is
         // known that nothing is live.
@@ -336,19 +337,31 @@ fn guarded_tick(app: &AppHandle) {
     }
     crash::set_stage(Stage::Other);
     let shared = app.state::<Shared>();
-    let mut inner = lock(&shared);
-    inner.health.look_failures = inner.health.look_failures.saturating_add(1);
-    if inner.health.look_failures >= selfcheck::LOOK_FAILURES_TO_TELL {
-        let now = Local::now();
-        let checked_at = inner.report.as_ref().map(|r| r.generated_at.clone()).unwrap_or_else(|| now.to_rfc3339());
-        let _ = statusfile::write(&inner.dir, &statusfile::unknown(env!("CARGO_PKG_VERSION"), &checked_at, now));
+    let nothing_yet = {
+        let mut inner = lock(&shared);
+        inner.health.look_failures = inner.health.look_failures.saturating_add(1);
+        if inner.health.look_failures >= selfcheck::LOOK_FAILURES_TO_TELL {
+            let now = Local::now();
+            let checked_at = inner.report.as_ref().map(|r| r.generated_at.clone()).unwrap_or_else(|| now.to_rfc3339());
+            let _ = statusfile::write(&inner.dir, &statusfile::unknown(env!("CARGO_PKG_VERSION"), &checked_at, now));
+        }
+        inner.report.is_none()
+    };
+    // With no look done yet, the window would say "Reading…" for ever: it is told instead.
+    if nothing_yet {
+        let _ = app.emit("look-failed", ());
     }
 }
 
-/// None until the first look is done; the report then arrives as the "report" event.
+/// None while the first look is running; the report then arrives as the "report" event. An
+/// error when no look has worked yet: Livecanary keeps trying, and the window says so.
 #[tauri::command]
-fn get_report(shared: tauri::State<Shared>) -> Option<Report> {
-    lock(&shared).report.clone()
+fn get_report(shared: tauri::State<Shared>) -> Result<Option<Report>, String> {
+    let inner = lock(&shared);
+    match (&inner.report, inner.health.look_failures) {
+        (None, failures) if failures > 0 => Err(format!("looking at this PC stopped unexpectedly {failures} time(s); Livecanary keeps trying every few seconds")),
+        (report, _) => Ok(report.clone()),
+    }
 }
 
 /// The last 30 minutes of what the PC sent and how busy it was.

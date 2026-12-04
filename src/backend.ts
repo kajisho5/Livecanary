@@ -48,6 +48,12 @@ export async function onUpdate(handler: () => void): Promise<() => void> {
   return listen("update", () => handler());
 }
 
+/** Called when a look stopped unexpectedly before any look had worked. */
+export async function onLookFailed(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => undefined;
+  return listen("look-failed", () => handler());
+}
+
 export async function onReport(handler: (report: Report) => void): Promise<() => void> {
   if (!isTauri()) return () => undefined;
   return listen<Report>("report", (event) => handler(event.payload));
