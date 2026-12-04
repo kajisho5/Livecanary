@@ -36,27 +36,25 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 
 画面は上から順に読む5行の点検表です。
 
-| 行 | 確かめること | バージョン 0.4.0 で分かること |
-|---|---|---|
-| 機材とドライバー | OBSのバージョンと機材の組み合わせに、既知の問題があるか | まだ何も分かりません。相性のルールが無いため、この行はいつも「当てはまるルールがまだありません」と出します。ルールなしに「問題なし」とは出しません |
-| 設定 | 本番に向かないPCやOBSの設定があるか | 下の表の4つの点検 |
-| 予兆 | じわじわ悪くなっているものがあるか | OBSのログから読む「音声の遅れ」だけです |
-| 今日の異常 | 何かが切れたか | 機材が見えなくなった、配信中にOBSが止まった。どちらが先に崩れたかの手がかりも出します |
-| 前回との違い | 保存した基準（前日のリハーサルなど）から何が変わったか | OBSのバージョン、プラグイン、録画の形式、出力モード、自動再接続の設定。機材とドライバー。OSのバージョン。USBの省電力。スリープまでの時間。機材ごとのオーディオ拡張機能（Windows） |
+| 行 | バージョン 0.4.0 で分かること |
+|---|---|
+| 機材とドライバー | OBSのバージョンと機材の組み合わせにある、既知の問題。まだ何も分かりません。相性のルールが無いため、この行はいつも「当てはまるルールがまだありません」と出します。ルールなしに「問題なし」とは出しません |
+| 設定 | 本番に向かないPCやOBSの設定。見る点は下に並べています |
+| 予兆 | じわじわ悪くなっているもの。いまはOBSのログから読む「音声の遅れ」だけです |
+| 今日の異常 | 機材が見えなくなった、配信中にOBSが止まった。どちらが先に崩れたかの手がかりも出します |
+| 前回との違い | 保存した基準（前日のリハーサルなど）から変わった点。OBSのバージョン、プラグイン、録画の形式、出力モード、自動再接続の設定。機材とドライバー。OSのバージョン。USBの省電力。スリープまでの時間。機材ごとのオーディオ拡張機能（Windows） |
 
 配信中は画面に何も出しません。トレイのアイコンだけが変わります（設定で、配信中も異常を画面に出すようにできます）。起きたことの記録はこのPCの中に30日間残ります。画面は日本語と英語です。
 
 ## 何を見ているか
 
-ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.4.0 のルールは次の表で全部です。
+ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.4.0 のルールは次のもので全部です（ファイルは6つ。うち3つがUSBの省電力の点検です）。
 
-| 点検 | OS | 伝えること | 根拠 |
-|---|---|---|---|
-| USBの省電力（セレクティブ サスペンド）が有効 | Windows | 使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます | [Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend) |
-| 同じ点検（電源オプションにこの設定が表示されないPC） | Windows | 設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します | [Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy) |
-| OBSが使う再生機材で、オーディオ拡張機能が有効 | Windows | オーディオ拡張機能は、機材によっては音のひずみや雑音の原因になることがあります。当てはまる機材の名前と、Microsoftの手順を見せます。オフにしても、音の問題が直るとは限りません | [Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa) |
-| 録画がふつうのMP4で保存される | Windows、macOS | 録画の途中でOBSやPCが止まると、ふつうのMP4は開けなくなることがあります | [OBSのログ解析ツール](https://obsproject.com/analyzer) |
-| OBSが管理者として動いていない | Windows | 情報として出すだけです。これだけで問題があるわけではありません | [OBSのログ解析ツール](https://obsproject.com/analyzer) |
+- **USBの省電力（セレクティブ サスペンド）が有効。** Windows。使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます。根拠：[Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
+- **同じ点検（電源オプションにこの設定が表示されないPC）。** Windows。設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
+- **OBSが使う再生機材で、オーディオ拡張機能が有効。** Windows。オーディオ拡張機能は、機材によっては音のひずみや雑音の原因になることがあります。当てはまる機材の名前と、Microsoftの手順を見せます。オフにしても、音の問題が直るとは限りません。根拠：[Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa)
+- **録画がふつうのMP4で保存される。** WindowsとmacOS。録画の途中でOBSやPCが止まると、ふつうのMP4は開けなくなることがあります。根拠：[OBSのログ解析ツール](https://obsproject.com/analyzer)
+- **OBSが管理者として動いていない。** Windows。情報として出すだけです。これだけで問題があるわけではありません。根拠：[OBSのログ解析ツール](https://obsproject.com/analyzer)
 
 <p align="center"><img src="../screens/audio-ja.png" width="360" alt="Livecanary の画面。OBSが使う2つの機材でオーディオ拡張機能が有効なことと、USBの省電力が有効なことを出している"></p>
 
@@ -76,10 +74,8 @@ macOSでいま当てはまる設定のルールはMP4の1つだけです。異�
 
 [リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。いままでのバージョンはどれも「プレリリース」の扱いです。
 
-| OS | ファイル |
-|---|---|
-| Windows（64ビット） | `Livecanary_<バージョン>_x64-setup.exe` |
-| macOS（Appleシリコン） | `Livecanary_<バージョン>_aarch64.dmg` |
+- Windows（64ビット）：`Livecanary_<バージョン>_x64-setup.exe`
+- macOS（Appleシリコン）：`Livecanary_<バージョン>_aarch64.dmg`
 
 **アプリに署名がありません。**
 

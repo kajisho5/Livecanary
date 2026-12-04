@@ -40,13 +40,13 @@ fact that could not be read does not fire, and the window says "could not read",
 
 The window is one checklist with five rows, read from top to bottom:
 
-| Row | Question | What version 0.4.0 answers |
-|---|---|---|
-| Devices and drivers | Is there a known problem with this OBS version and these devices? | Nothing yet. There are no compatibility rules, so this row always says there is no rule for your devices. It never says "clear" without a rule. |
-| Settings | Is a PC or OBS setting risky for a live show? | Four checks, listed below. |
-| Early signs | Is something slowly getting worse? | Audio falling behind, read from the OBS log. Nothing else yet. |
-| Incidents | Did something drop out? | A device disappearing, or OBS stopping while live, with a clue about which side went first. |
-| Changes | What differs from the baseline you saved (for example, last night's rehearsal)? | OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements per device (Windows). |
+| Row | What version 0.4.0 tells you |
+|---|---|
+| Devices and drivers | Known problems with this OBS version and these devices. Nothing yet: there are no compatibility rules, so this row always says there is no rule for your devices. It never says "clear" without a rule. |
+| Settings | PC and OBS settings that are risky for a live show. The checks are listed below. |
+| Early signs | Things slowly getting worse. Today that is audio falling behind, read from the OBS log, and nothing else. |
+| Incidents | A device disappearing, or OBS stopping while live, with a clue about which side went first. |
+| Changes | What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements per device (Windows). |
 
 While a stream is live, nothing appears on screen: only the tray icon changes. You can choose to
 see alerts while live in Settings. Events are kept in a timeline on the PC for 30 days. The
@@ -55,15 +55,27 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.4.0:
+last read. These are all the rules in version 0.4.0 (six files; three of them make up the USB check):
 
-| Check | System | What it says | Source |
-|---|---|---|---|
-| USB power saving (USB selective suspend) is on | Windows | Windows can pause an idle USB device. For capture devices, cameras and audio interfaces this can cause a disconnect. Shows the steps to turn it off. | [Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend) |
-| The same, on a PC where Power Options hides the setting | Windows | The setting is read through the Windows power API, so it is read even when hidden. The steps use the `powercfg` command Microsoft gives. On a PC that has no such setting, Livecanary says the check does not apply. | [Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy) |
-| Audio enhancements are on for a playback device that OBS uses | Windows | Enhancements can cause distortion or crackling on some devices. Names the devices and shows Microsoft's steps. Turning them off does not always fix a sound problem. | [Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa) |
-| Recordings are saved as plain MP4 | Windows, macOS | If OBS or the PC stops mid-recording, a plain MP4 file can become unreadable. | [OBS log analyzer](https://obsproject.com/analyzer) |
-| OBS is not running as administrator | Windows | Shown as information only. Nothing is wrong by itself. | [OBS log analyzer](https://obsproject.com/analyzer) |
+- **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
+  device. For capture devices, cameras and audio interfaces this can cause a disconnect.
+  Livecanary shows the steps to turn it off.
+  Source: [Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
+- **The same, on a PC where Power Options hides the setting.** Windows. The setting is read
+  through the Windows power API, so it is read even when hidden. The steps use the `powercfg`
+  command Microsoft gives. On a PC that has no such setting, Livecanary says the check does not
+  apply.
+  Source: [Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
+- **Audio enhancements are on for a playback device that OBS uses.** Windows. Enhancements can
+  cause distortion or crackling on some devices. Livecanary names the devices and shows
+  Microsoft's steps. Turning them off does not always fix a sound problem.
+  Source: [Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa)
+- **Recordings are saved as plain MP4.** Windows and macOS. If OBS or the PC stops in the middle
+  of a recording, a plain MP4 file can become unreadable.
+  Source: [OBS log analyzer](https://obsproject.com/analyzer)
+- **OBS is not running as administrator.** Windows. Shown as information only. Nothing is wrong
+  by itself.
+  Source: [OBS log analyzer](https://obsproject.com/analyzer)
 
 <p align="center"><img src="docs/screens/audio.png" width="360" alt="The Livecanary window showing that audio enhancements are on for two devices OBS uses, and that USB power saving is on"></p>
 
@@ -93,10 +105,8 @@ Livecanary does not read settings by an undocumented method.
 Get the installer from the [Releases page](https://github.com/kajisho5/Livecanary/releases).
 The newest version is at the top. All versions so far are marked as pre-releases.
 
-| System | File |
-|---|---|
-| Windows (64-bit) | `Livecanary_<version>_x64-setup.exe` |
-| macOS (Apple silicon) | `Livecanary_<version>_aarch64.dmg` |
+- Windows (64-bit): `Livecanary_<version>_x64-setup.exe`
+- macOS (Apple silicon): `Livecanary_<version>_aarch64.dmg`
 
 **The apps are not signed.**
 
