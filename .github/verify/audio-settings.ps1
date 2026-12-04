@@ -10,8 +10,25 @@
 # the controls are found by class and text, and are clicked and read with button, list view and
 # property sheet messages.
 #
-# STATUS 2026-12-04: earlier attempts with UI Automation confirmed nothing. The Scream driver did
-# not install within 10 minutes; VB-CABLE did. This version uses window messages.
+# RESULT 2026-12-04 (run 47275488847; Windows Server 2022 10.0.20348 and Windows Server 2025
+# 10.0.26100, English, VB-CABLE as the device; the same on both):
+# - 'Allow applications to take exclusive control of this device' is stored as the DWORD
+#   HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\{Render|Capture}\{endpoint}\
+#   Properties\{b3f8fa53-0004-438e-9003-51a46e139bfc},3 : 1 checked, 0 cleared.
+# - 'Give exclusive mode applications priority' is ...,4 in the same key: 1 checked, 0 cleared.
+#   Clearing 'Allow' also clears 'Priority' in the dialog and stores 0 for both.
+#   Checking 'Allow' again leaves 'Priority' cleared.
+# - The same for playback and recording devices.
+# - Communications tab: HKCU\Software\Microsoft\Multimedia\Audio\UserDuckingPreference (DWORD):
+#   0 'Mute all other sounds', 1 'Reduce by 80%', 2 'Reduce by 50%', 3 'Do nothing'.
+# - A device or user whose setting was never changed has no value at all. The dialog then shows
+#   'Allow' and 'Priority' checked and 'Reduce by 80%' chosen. Looking and pressing Cancel, or
+#   pressing OK without a change, stores nothing.
+# - Each change was confirmed three ways: the check state in the dialog, the stored value, and
+#   the dialog opened again showing what was set.
+# Not checked: Windows 10 or 11 desktop editions, real sound hardware, other display languages.
+# Earlier: UI Automation saw every control as a bare 'Pane'; the Scream driver did not install
+# within 10 minutes. VB-CABLE did.
 param([string]$Out = "verify-out")
 
 $ErrorActionPreference = 'Stop'
