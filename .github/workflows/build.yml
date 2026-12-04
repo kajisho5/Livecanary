@@ -231,7 +231,9 @@ jobs:
         run: |
           # The update page tells the user that settings, baseline and timeline stay when the new
           # version is installed over the old one. This checks it with the real installers.
-          exec > >(tee step.log) 2>&1
+          # Printed straight to the log (not through tee), so that the output of a command that
+          # fails is not lost when the step ends at once.
+          rm -f step.log
           set -x
           old=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
           echo "installing $old first"
