@@ -176,6 +176,10 @@ Checked:
   sample data.
 - On GitHub's Windows and macOS machines, the built app's settings file was damaged on purpose
   and the app was started again: it kept running, kept the damaged file and wrote its result.
+- The graphs' numbers on GitHub's Windows (Server 2025) and macOS machines: sending, receiving,
+  CPU and memory were read; the GPU was read on Windows. During a 50 MB download, the bytes
+  received grew by 1.01 times the file on Windows and 1.05 times on macOS. One reading took
+  about 1 ms on Windows and 0.1 ms on macOS.
 
 Not checked:
 
