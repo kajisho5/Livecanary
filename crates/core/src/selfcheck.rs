@@ -22,6 +22,8 @@ pub enum PartId {
     DataFolder,
     /// The loop that looks at the PC. Listed only while it is failing.
     Looking,
+    /// The window. Listed only when making it failed.
+    Window,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -66,6 +68,9 @@ pub struct Inputs {
     pub folder: Result<(), String>,
     /// How many looks in a row have failed.
     pub look_failures: u32,
+    /// Making the window failed: how many times it has been tried, and the last reason.
+    /// `None` once the window has been made.
+    pub window_not_made: Option<(u32, String)>,
 }
 
 impl Inputs {
@@ -79,6 +84,7 @@ impl Inputs {
             timeline_not_saved: None,
             folder: Ok(()),
             look_failures: 0,
+            window_not_made: None,
         }
     }
 }
@@ -219,6 +225,18 @@ pub fn build(inputs: &Inputs, now: DateTime<Local>) -> SelfCheck {
             detail: Text::new(
                 format!("The last {} look(s) at this PC stopped part-way. Livecanary keeps trying. A record was kept.", inputs.look_failures),
                 format!("直近の{}回、PCを読む処理が途中で止まりました。やり直しを続けています。記録を残しました。", inputs.look_failures),
+            ),
+            action: None,
+        });
+    }
+
+    if let Some((tries, why)) = &inputs.window_not_made {
+        parts.push(Part {
+            id: PartId::Window,
+            status: RowStatus::Check,
+            detail: Text::new(
+                format!("The window could not be made ({why}). Tried {tries} time(s). The tray icon and the checks carry on without it."),
+                format!("窓を作れませんでした（{why}）。{tries}回試しました。トレイのアイコンと点検は、窓がなくても続けています。"),
             ),
             action: None,
         });
@@ -443,6 +461,16 @@ mod tests {
         assert_eq!(shown[0].text.en, "On 12-03 21:14. A record was kept on this PC. Nothing was sent.");
         assert_eq!(shown[0].text.ja, "12月3日 21:14 です。記録をこのPCに残しました。どこにも送っていません。");
         assert_eq!(shown[0].action, "crash");
+    }
+
+    #[test]
+    fn a_window_that_could_not_be_made_is_listed_with_the_reason() {
+        let inputs = Inputs { window_not_made: Some((3, "The requested resource is in use.".into())), ..Inputs::healthy(6) };
+        let check = build(&inputs, now());
+        let window = part(&check, PartId::Window);
+        assert_eq!(window.status, RowStatus::Check);
+        assert!(window.detail.en.contains("in use") && window.detail.en.contains("Tried 3 time(s)"));
+        assert_eq!(build(&Inputs::healthy(6), now()).parts.len(), 6, "not listed when the window was made");
     }
 
     #[test]

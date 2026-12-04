@@ -39,6 +39,14 @@ const BASELINE_FORMAT: u32 = 1;
 const TIMELINE_FORMAT: u32 = 1;
 const SEEN_FORMAT: u32 = 1;
 
+/// Making the window can fail for a while: on Windows, when an earlier Livecanary was ended
+/// by force, its window processes (WebView2) stay for some tens of seconds and hold the
+/// window's folder, and a new window cannot be made until they are gone ("The requested
+/// resource is in use"; about 36 seconds on GitHub's Windows machine). Livecanary starts
+/// anyway, keeps looking at the PC, and tries the window again this often, this many times.
+const WINDOW_RETRY: Duration = Duration::from_secs(2);
+const WINDOW_TRIES: u32 = 60;
+
 /// The built-in font files the window is expected to load (3 weights, Latin and Japanese).
 const FONTS: u32 = 6;
 
@@ -121,6 +129,38 @@ fn tray_tooltip(state: State) -> &'static str {
         State::Alert => "Livecanary: a problem right now",
         State::Waiting => "Livecanary: waiting for OBS",
     }
+}
+
+/// Makes the window (hidden) from its settings in `tauri.conf.json`.
+fn make_window(app: &AppHandle) -> Result<(), String> {
+    let config = app.config().app.windows.iter().find(|w| w.label == "main").ok_or_else(|| "the window has no settings".to_string())?;
+    let made = tauri::WebviewWindowBuilder::from_config(app, config).and_then(|builder| builder.build());
+    made.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Makes the window, and if that fails keeps trying for a while, away from the rest of the
+/// start-up: the tray and the looking do not wait for the window. What happened is kept for
+/// the self-check; a failure is never hidden.
+fn make_window_when_possible(app: AppHandle) {
+    std::thread::spawn(move || {
+        for attempt in 1..=WINDOW_TRIES {
+            let outcome = make_window(&app);
+            let made = outcome.is_ok();
+            {
+                let shared = app.state::<Shared>();
+                let mut inner = lock(&shared);
+                inner.health.window_not_made = outcome.err().map(|why| (attempt, why));
+            }
+            if made {
+                return;
+            }
+            // A window that was only half made must not stay behind.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.destroy();
+            }
+            std::thread::sleep(WINDOW_RETRY);
+        }
+    });
 }
 
 fn show_window(app: &AppHandle) {
@@ -441,6 +481,7 @@ fn main() {
                 timeline_not_saved: None,
                 folder,
                 look_failures: 0,
+                window_not_made: None,
             };
             let settings = settings.value.unwrap_or_default();
 
@@ -487,6 +528,8 @@ fn main() {
                 .build(app)?;
 
             // The first look happens before the window can ask for it.
+            make_window_when_possible(app.handle().clone());
+
             let handle = app.handle().clone();
             guarded_tick(&handle);
             std::thread::spawn(move || loop {

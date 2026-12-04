@@ -116,6 +116,7 @@ export const partName: Record<PartId, { en: string; ja: string }> = {
   timeline: { en: "Timeline", ja: "記録" },
   data_folder: { en: "Data folder", ja: "データのフォルダー" },
   looking: { en: "Looking at this PC", ja: "PCを読む処理" },
+  window: { en: "Window", ja: "窓" },
 };
 
 export const crashStage: Record<CrashStage, { en: string; ja: string }> = {

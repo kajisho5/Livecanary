@@ -180,22 +180,18 @@ jobs:
             tasklist //FO CSV //NH | grep -i "livecanary\|msedgewebview2" || echo "(no Livecanary or WebView2 process)"
             ls -la "$LOCALAPPDATA/com.seventhwell.livecanary/EBWebView" 2>&1 | head -12
           }
-          show "after the first start was ended"
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            waited=0
-            while tasklist //FO CSV //NH | grep -qi "livecanary\|msedgewebview2" && [ "$waited" -lt 90 ]; do
-              sleep 1; waited=$((waited + 1))
-            done
-            echo "waited ${waited}s for the first start's processes to end"
-            show "before the second start"
-          fi
+          # The second start is made at once, on purpose. On Windows the window processes of
+          # the first start (WebView2) are still there and hold the window's folder, so the
+          # window cannot be made yet. Livecanary must start anyway and make it later.
+          show "at the second start"
           "$app" &
           pid=$!
-          for i in $(seq 1 30); do
+          for i in $(seq 1 75); do
             [ -f "$data/settings.json.damaged" ] && { [ -f "$data/settings.json" ] || [ -f "$data/settings.json.good" ]; } && break
             sleep 2
           done
           kill -0 "$pid" || { show "after the second start exited"; echo "the app exited on its own"; exit 1; }
+          echo "the window reached the app after about $((i * 2))s"
           ls -la "$data"
           test -f "$data/settings.json.damaged" || { echo "the damaged file was not kept"; kill "$pid"; exit 1; }
           grep -q '"langu$' "$data/settings.json.damaged" || { echo "the damaged file was changed"; kill "$pid"; exit 1; }

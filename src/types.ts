@@ -67,7 +67,7 @@ export type Report = {
 };
 
 /** Livecanary's own parts, as checked when it started. See crates/core/src/selfcheck.rs. */
-export type PartId = "fonts" | "rules" | "settings" | "baseline" | "timeline" | "data_folder" | "looking";
+export type PartId = "fonts" | "rules" | "settings" | "baseline" | "timeline" | "data_folder" | "looking" | "window";
 export type Part = { id: PartId; status: RowStatus; detail: Text; action?: string | null };
 export type SelfCheck = { checked_at: string; parts: Part[] };
 
