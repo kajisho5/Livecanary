@@ -145,8 +145,21 @@ fn the_usb_rule_fits_a_pc_that_hides_or_lacks_the_setting() {
 
 // ---- Audio settings (Windows) ----------------------------------------------------------------
 
+/// An endpoint with this audio enhancements value, and exclusive mode turned off.
 fn raw(name: &str, flow: &'static str, value: Result<windows::RawProperty, String>) -> windows::RawEndpoint {
-    windows::RawEndpoint { name: name.into(), flow, disable_sysfx: value }
+    use windows::RawProperty::Number;
+    windows::RawEndpoint { name: name.into(), flow, disable_sysfx: value, exclusive_allow: Ok(Number(0)), exclusive_priority: Ok(Number(0)) }
+}
+
+/// An endpoint with audio enhancements off and these stored exclusive mode values.
+fn raw_exclusive(
+    name: &str,
+    flow: &'static str,
+    allow: Result<windows::RawProperty, String>,
+    priority: Result<windows::RawProperty, String>,
+) -> windows::RawEndpoint {
+    use windows::RawProperty::Number;
+    windows::RawEndpoint { name: name.into(), flow, disable_sysfx: Ok(Number(1)), exclusive_allow: allow, exclusive_priority: priority }
 }
 
 /// A sheet whose audio endpoints were listed, with an OBS log that names two of them.
@@ -239,6 +252,196 @@ fn an_audio_setting_that_could_not_be_read_is_unknown_never_clear() {
     // A recording device with enhancements on is read and compared, but there is no rule for it.
     let (sheet, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(1))), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(0)))]);
     assert!(quiet(&sheet));
+}
+
+// ---- Exclusive mode and the Communications setting (Windows) -------------------------------
+
+#[test]
+fn exclusive_mode_is_read_from_the_two_check_boxes_and_never_guessed() {
+    use windows::RawProperty::{Empty, Number, Other};
+    let state = |allow, priority| windows::exclusive_mode(&allow, &priority);
+    // The values seen when the check boxes were changed in the Sound control panel.
+    assert_eq!(state(Ok(Number(1)), Ok(Number(1))).get_str(), Some("priority"));
+    assert_eq!(state(Ok(Number(1)), Ok(Number(0))).get_str(), Some("allowed"));
+    assert_eq!(state(Ok(Number(0)), Ok(Number(0))).get_str(), Some("off"));
+    // "Allow" cleared decides it, whatever "Priority" holds.
+    assert_eq!(state(Ok(Number(0)), Ok(Empty)).get_str(), Some("off"));
+    assert_eq!(state(Ok(Number(0)), Err("access denied".into())).get_str(), Some("off"));
+
+    // Never changed: no value is stored, and Windows' default (allowed, with priority) is
+    // assumed, and the reason says so.
+    let default = state(Ok(Empty), Ok(Empty));
+    assert_eq!(default.get_str(), Some("priority"));
+    assert!(default.how.contains("never changed") && default.how.contains("default"), "{}", default.how);
+    assert!(default.how.contains("Microsoft does not document"), "{}", default.how);
+    assert_eq!(state(Ok(Empty), Ok(Number(0))).get_str(), Some("allowed"));
+    let checked = state(Ok(Number(1)), Ok(Number(1)));
+    assert!(!checked.how.contains("never changed"), "a stored value is not called a default: {}", checked.how);
+
+    // Anything not seen in the check is unknown, never "off".
+    for (allow, priority) in [
+        (Ok(Number(2)), Ok(Number(1))),
+        (Ok(Other(8)), Ok(Number(1))),
+        (Err("the property could not be read".to_string()), Ok(Number(1))),
+        (Ok(Number(1)), Ok(Number(5))),
+        (Ok(Empty), Ok(Other(8))),
+        (Ok(Number(1)), Err("the property could not be read".to_string())),
+    ] {
+        let fact = state(allow, priority);
+        assert_eq!(fact.status, Status::Unknown);
+        assert_eq!(fact.get_str(), None);
+        assert!(!fact.how.is_empty(), "the reason is kept");
+    }
+}
+
+#[test]
+fn the_communications_setting_is_read_and_never_guessed() {
+    let state = |raw: Result<Option<u32>, String>| windows::ducking(&raw);
+    assert_eq!(state(Ok(Some(0))).get_str(), Some("mute"));
+    assert_eq!(state(Ok(Some(1))).get_str(), Some("80%"));
+    assert_eq!(state(Ok(Some(2))).get_str(), Some("50%"));
+    assert_eq!(state(Ok(Some(3))).get_str(), Some("off"));
+    let default = state(Ok(None));
+    assert_eq!(default.get_str(), Some("80%"));
+    assert!(default.how.contains("never changed") && default.how.contains("Microsoft does not document"), "{}", default.how);
+    for unreadable in [Ok(Some(4)), Err("RegGetValueW error 5".to_string())] {
+        let fact = state(unreadable);
+        assert_eq!(fact.status, Status::Unknown);
+        assert!(!fact.how.is_empty());
+    }
+}
+
+#[test]
+fn exclusive_mode_on_a_device_obs_uses_is_found_and_named() {
+    use windows::RawProperty::{Empty, Number};
+    let found = |sheet: &FactSheet, id: &str| {
+        rules::evaluate(&rules::bundled(), sheet, noon().date_naive()).into_iter().find(|f| f.rule_id == id)
+    };
+
+    // Never changed on the device OBS plays through: Windows' default, so priority.
+    let (sheet, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Empty), Ok(Empty)),
+        raw_exclusive("Line (Nimbus Audio 8)", "recording", Ok(Number(0)), Ok(Number(0))),
+        raw_exclusive("Headphones (Orbit Cam S)", "playback", Ok(Number(1)), Ok(Number(1))),
+    ]);
+    let priority = found(&sheet, "win-audio-exclusive-priority").expect("the rule fires");
+    assert_eq!(priority.level, Level::Warn);
+    assert_eq!(priority.names, ["Speakers (Nimbus Audio 8)"], "only devices OBS uses are named");
+    assert_eq!(priority.open.as_deref(), Some("windows-sound-control-panel"));
+    assert!(found(&sheet, "win-audio-exclusive-allowed").is_none());
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Look);
+    assert!(!serde_json::to_string(&status_for(&sheet, &[])).unwrap().contains("Nimbus"));
+
+    // A recording device counts too. Priority cleared: the other rule, with that device.
+    let (sheet, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Number(1)), Ok(Number(1))),
+        raw_exclusive("Line (Nimbus Audio 8)", "recording", Ok(Number(1)), Ok(Number(0))),
+    ]);
+    assert_eq!(found(&sheet, "win-audio-exclusive-priority").unwrap().names, ["Speakers (Nimbus Audio 8)"]);
+    assert_eq!(found(&sheet, "win-audio-exclusive-allowed").unwrap().names, ["Line (Nimbus Audio 8)"]);
+
+    // Both cleared on every device OBS uses: nothing to look at.
+    let (sheet, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Number(0)), Ok(Number(0))),
+        raw_exclusive("Line (Nimbus Audio 8)", "recording", Ok(Number(0)), Ok(Empty)),
+        raw_exclusive("Headphones (Orbit Cam S)", "playback", Ok(Empty), Ok(Empty)),
+    ]);
+    assert_eq!(sheet.get_str("audio.exclusive_priority_in_use"), Some("off"));
+    assert_eq!(sheet.get_str("audio.exclusive_allowed_in_use"), Some("off"));
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Clear);
+}
+
+#[test]
+fn an_exclusive_mode_setting_that_could_not_be_read_is_unknown_never_clear() {
+    use windows::RawProperty::{Number, Other};
+    let all = rules::bundled();
+    let (sheet, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Other(8)), Ok(Number(1))),
+        raw_exclusive("Line (Nimbus Audio 8)", "recording", Ok(Number(0)), Ok(Number(0))),
+    ]);
+    assert_eq!(sheet.get("audio.exclusive_priority_in_use"), None);
+    assert_eq!(sheet.get("audio.exclusive_allowed_in_use"), None);
+    assert!(rules::evaluate(&all, &sheet, noon().date_naive()).is_empty());
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown, "could not read is never clear");
+    let report = report::build(&sheet, &all, None, &[], noon());
+    let unknown = report.unknown.iter().find(|u| u.key == "audio.exclusive_priority_in_use").expect("listed as not read");
+    assert!(unknown.why.contains("Speakers (Nimbus Audio 8)"));
+
+    // One device with priority and another unreadable: the finding is still made.
+    let (sheet, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Number(1)), Ok(Number(1))),
+        raw_exclusive("Line (Nimbus Audio 8)", "recording", Err("access denied".into()), Ok(Number(1))),
+    ]);
+    assert!(ids(&rules::evaluate(&all, &sheet, noon().date_naive())).contains(&"win-audio-exclusive-priority"));
+
+    // No OBS log, or the list could not be read: unknown.
+    let mut sheet = judged_sheet();
+    sheet.audio_status = Some(Fact::confirmed(true, "test"));
+    livecanary_core::audio::summarize(&mut sheet, None);
+    assert_eq!(sheet.get("audio.exclusive_priority_in_use"), None);
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown);
+}
+
+#[test]
+fn the_communications_setting_is_judged_and_an_unknown_is_never_clear() {
+    let all = rules::bundled();
+    let with = |fact: Fact| {
+        let mut sheet = judged_sheet();
+        sheet.facts.insert("os.communications_ducking".into(), fact);
+        sheet
+    };
+    for lowered in [Ok(Some(0)), Ok(Some(1)), Ok(Some(2)), Ok(None)] {
+        let sheet = with(windows::ducking(&lowered));
+        let findings = rules::evaluate(&all, &sheet, noon().date_naive());
+        let found = findings.iter().find(|f| f.rule_id == "win-communications-ducking").expect("the rule fires");
+        assert_eq!(found.level, Level::Warn);
+        assert_eq!(found.open.as_deref(), Some("windows-sound-control-panel"));
+    }
+    let sheet = with(windows::ducking(&Ok(Some(3))));
+    assert!(rules::evaluate(&all, &sheet, noon().date_naive()).is_empty());
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Clear);
+    let sheet = with(windows::ducking(&Err("RegGetValueW error 5".into())));
+    assert!(rules::evaluate(&all, &sheet, noon().date_naive()).is_empty());
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown);
+}
+
+#[test]
+fn exclusive_mode_and_the_communications_setting_show_up_as_changes() {
+    use windows::RawProperty::{Empty, Number};
+    let (mut base, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Number(0)), Ok(Number(0))),
+        raw_exclusive("Headphones (Orbit Cam S)", "playback", Ok(Number(0)), Ok(Number(0))),
+    ]);
+    base.facts.insert("os.communications_ducking".into(), windows::ducking(&Ok(Some(3))));
+    // After an update: turned back on, or the stored values removed (so the default again).
+    let (mut now, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Ok(Empty), Ok(Empty)),
+        raw_exclusive("Headphones (Orbit Cam S)", "playback", Ok(Number(1)), Ok(Number(0))),
+    ]);
+    now.facts.insert("os.communications_ducking".into(), windows::ducking(&Ok(None)));
+    let changes = snapshot::diff(&base, &now);
+    let speakers = changes.iter().find(|c| c.key == "audio.exclusive:playback:Speakers (Nimbus Audio 8)").unwrap();
+    assert_eq!((speakers.was.as_str(), speakers.now.as_str(), speakers.level), ("off", "priority", Level::Warn));
+    let headphones = changes.iter().find(|c| c.key == "audio.exclusive:playback:Headphones (Orbit Cam S)").unwrap();
+    assert_eq!((headphones.now.as_str(), headphones.level), ("allowed", Level::Info), "not a device OBS uses");
+    let ducking = changes.iter().find(|c| c.key == "os.communications_ducking").unwrap();
+    assert_eq!((ducking.was.as_str(), ducking.now.as_str()), ("off", "80%"));
+
+    // An unknown on either side is not a change.
+    let (unread, _) = audio_sheet(&[
+        raw_exclusive("Speakers (Nimbus Audio 8)", "playback", Err("access denied".into()), Ok(Number(0))),
+        raw_exclusive("Headphones (Orbit Cam S)", "playback", Ok(Number(0)), Ok(Number(0))),
+    ]);
+    assert!(snapshot::diff(&base, &unread).iter().all(|c| !c.key.starts_with("audio.exclusive")));
+
+    // A baseline saved by an older version has no exclusive mode part and still loads.
+    let mut old = serde_json::to_value(&base).unwrap();
+    for endpoint in old["audio"].as_array_mut().unwrap() {
+        endpoint.as_object_mut().unwrap().remove("exclusive");
+    }
+    let old: FactSheet = serde_json::from_value(old).unwrap();
+    assert_eq!(old.audio[0].exclusive.status, Status::Unknown);
+    assert!(snapshot::diff(&old, &now).iter().all(|c| !c.key.starts_with("audio.exclusive")));
 }
 
 #[test]
@@ -691,6 +894,9 @@ fn judged_sheet() -> FactSheet {
     sheet.confirm("obs.recording_format", "mkv", "test");
     sheet.confirm("obs.running_as_admin", true, "test");
     sheet.confirm("audio.enhancements_in_use", "off", "test");
+    sheet.confirm("audio.exclusive_priority_in_use", "off", "test");
+    sheet.confirm("audio.exclusive_allowed_in_use", "off", "test");
+    sheet.confirm("os.communications_ducking", "off", "test");
     sheet
 }
 

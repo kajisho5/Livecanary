@@ -56,8 +56,16 @@ pub struct AudioEndpoint {
     pub flow: String,
     /// Audio enhancements: "on" or "off" when confirmed, otherwise unknown with the reason.
     pub enhancements: Fact,
+    /// Exclusive mode: "off", "allowed" (without priority) or "priority" when confirmed,
+    /// otherwise unknown with the reason. Absent in sheets saved by older versions.
+    #[serde(default = "not_read_by_this_version")]
+    pub exclusive: Fact,
     /// True when the current OBS log names this endpoint.
     pub used_by_obs: bool,
+}
+
+fn not_read_by_this_version() -> Fact {
+    Fact::not_known("not read by the version of Livecanary that saved this")
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]

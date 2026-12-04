@@ -44,7 +44,7 @@ The window is one checklist with five rows, read from top to bottom:
 2. **Settings.** PC and OBS settings that are risky for a live show. The checks are listed below.
 3. **Early signs.** Things slowly getting worse. Today that is audio falling behind, read from the OBS log, and nothing else.
 4. **Incidents.** A device disappearing, or OBS stopping while live, with a clue about which side went first.
-5. **Changes.** What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements per device (Windows).
+5. **Changes.** What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements and exclusive mode per device, and the Communications setting (Windows).
 
 While a stream is live, nothing appears on screen: only the tray icon changes. You can choose to
 see alerts while live in Settings. Events are kept in a timeline on the PC for 30 days. The
@@ -53,7 +53,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.5.0 (six files; three of them make up the USB check):
+last read. These are all the rules in version 0.6.0 (nine files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -68,6 +68,19 @@ last read. These are all the rules in version 0.5.0 (six files; three of them ma
   cause distortion or crackling on some devices. Livecanary names the devices and shows
   Microsoft's steps. Turning them off does not always fix a sound problem.
   Source: [Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa)
+- **Another app can take a device OBS uses, even while OBS uses it.** Windows. The device allows
+  exclusive mode and gives it priority. Microsoft says that while an app has exclusive control,
+  audio from other apps on that device is silenced. Livecanary names the devices OBS uses, both
+  playback and recording, and shows the steps.
+  Source: [Microsoft](https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams)
+- **Another app can take a device OBS uses while it is not in use.** Windows. The device allows
+  exclusive mode without priority. If another app takes it first, OBS can fail to use it.
+  Sources: [Microsoft](https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams),
+  [Microsoft](https://learn.microsoft.com/windows/win32/api/audioclient/nf-audioclient-iaudioclient-initialize)
+- **Windows lowers other sounds while a call is going on.** Windows. The Communications setting
+  of the Sound control panel lowers or mutes other sounds when Windows detects communications
+  activity (by 80% by default). The PC sound OBS captures can become quieter or silent.
+  Source: [Microsoft](https://learn.microsoft.com/windows/win32/coreaudio/stream-attenuation)
 - **Recordings are saved as plain MP4.** Windows and macOS. If OBS or the PC stops in the middle
   of a recording, a plain MP4 file can become unreadable.
   Source: [OBS log analyzer](https://obsproject.com/analyzer)
@@ -80,9 +93,14 @@ last read. These are all the rules in version 0.5.0 (six files; three of them ma
 On macOS, the only settings rule that applies today is the MP4 one. Incidents, changes and the
 audio-lag sign work on both systems.
 
-Left out on purpose: exclusive mode, exclusive-mode priority and the Windows Communications
-setting. No official Microsoft page was found that says where those settings can be read, and
-Livecanary does not read settings by an undocumented method.
+**Exclusive mode and the Communications setting are read by an undocumented method.** Microsoft
+documents what these settings do, but not where Windows stores them. Livecanary reads the place
+where Windows stored each setting when it was changed in the Sound control panel on GitHub's
+Windows machines (Windows Server 2022 and 2025, with a virtual sound device). A device or user
+whose setting was never changed has no stored value; Livecanary then takes it to have the Windows
+default that Microsoft documents (exclusive mode allowed with priority; other sounds reduced by
+80%), and the finding says so. A stored value other than the ones seen is "could not read".
+A Windows update could move these settings; this has not been seen.
 
 ## What it never does
 
@@ -118,7 +136,7 @@ There is no Intel Mac build and no Linux build.
 
 ## Status
 
-**Version 0.5.0, an early build.** Read this before relying on it.
+**Version 0.6.0, an early build.** Read this before relying on it.
 
 Checked:
 
@@ -127,6 +145,10 @@ Checked:
   app is started there to check that it runs and writes its files.
 - On GitHub's Windows machine, the USB setting was read through the real power API, and was
   still read after it was hidden with `powercfg`.
+- On GitHub's Windows machines (Windows Server 2022 and 2025), with a virtual sound device
+  (VB-CABLE), each exclusive mode check box and each Communications choice was changed in the
+  Sound control panel. The value Windows stored changed each time, and Livecanary's own probe
+  read the state that was left.
 - Every screen was opened in a browser at the window's size, in English and Japanese, with
   sample data.
 - On GitHub's Windows and macOS machines, the built app's settings file was damaged on purpose
@@ -136,8 +158,10 @@ Not checked:
 
 - **A real streaming PC with OBS, capture hardware and audio hardware.** Livecanary has not been
   tried on one yet.
-- **Reading audio enhancements from a real device.** GitHub's Windows machine has no sound
-  devices, so this has not been seen working.
+- **Reading audio settings from real sound hardware.** On GitHub's Windows machines only a
+  virtual sound device was used. Audio enhancements have not been seen read from any device.
+- Exclusive mode and the Communications setting on Windows 10 or 11 desktop editions, or with
+  Windows shown in a language other than English.
 - A PC whose power plan really lacks the USB setting (only a made-up setting was tried).
 - The window and tray icons on a real Windows or Mac desktop.
 - **A real crash of the built app.** Writing a crash record is tested in the core's tests on

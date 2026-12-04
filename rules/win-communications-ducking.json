@@ -1,0 +1,48 @@
+{
+  "id": "win-communications-ducking",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [
+    {
+      "fact": "os.communications_ducking",
+      "op": "in",
+      "value": [
+        "mute",
+        "80%",
+        "50%"
+      ]
+    }
+  ],
+  "level": "warn",
+  "title": {
+    "en": "Windows lowers other sounds while a call is going on",
+    "ja": "通話などの間、Windowsがほかの音を小さくする設定です"
+  },
+  "message": {
+    "en": "When Windows detects communications activity such as a call, it lowers or mutes the other sounds on this PC, as chosen on the Communications tab of the Sound control panel (by 80% by default). The PC sound that OBS captures can become quieter or silent while this lasts. A user who never changed this setting has no stored value, so Livecanary takes it to have the Windows default (reduce by 80%). Microsoft does not document where Windows stores this setting. Livecanary reads the place where Windows stored it when the setting was changed on test machines.",
+    "ja": "通話などの通信をWindowsが検知すると、ほかの音を小さくするか、消します。どうするかはサウンドのコントロール パネルの「通信」タブで選んだとおりです（既定は80%小さくする）。その間、OBSが取り込んでいるPCの音も、小さくなったり消えたりすることがあります。一度も設定を変えていない場合は値が保存されていないので、Windowsの既定（80%小さくする）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
+  },
+  "fix": [
+    {
+      "en": "Open the Sound control panel: use the button below, or run mmsys.cpl.",
+      "ja": "サウンドのコントロール パネルを開きます。下のボタンを押すか、「mmsys.cpl」を実行します。"
+    },
+    {
+      "en": "Click the Communications tab.",
+      "ja": "「通信」のタブを押します。"
+    },
+    {
+      "en": "Choose Do nothing, then click OK.",
+      "ja": "「何もしない」を選び、「OK」を押します。"
+    },
+    {
+      "en": "Restart Livecanary so that it reads the setting again.",
+      "ja": "Livecanaryを起動し直して、設定を読み直させます。"
+    }
+  ],
+  "open": "windows-sound-control-panel",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/coreaudio/stream-attenuation"
+  ],
+  "checked": "2026-12-04"
+}

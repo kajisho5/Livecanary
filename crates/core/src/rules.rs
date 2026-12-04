@@ -87,6 +87,9 @@ const BUNDLED: &[&str] = &[
     include_str!("../../../rules/win-usb-selective-suspend-hidden.json"),
     include_str!("../../../rules/win-usb-selective-suspend-absent.json"),
     include_str!("../../../rules/win-audio-enhancements-on.json"),
+    include_str!("../../../rules/win-audio-exclusive-priority.json"),
+    include_str!("../../../rules/win-audio-exclusive-allowed.json"),
+    include_str!("../../../rules/win-communications-ducking.json"),
     include_str!("../../../rules/obs-recording-mp4.json"),
     include_str!("../../../rules/obs-not-admin.json"),
 ];

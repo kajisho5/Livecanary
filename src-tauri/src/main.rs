@@ -392,6 +392,14 @@ fn open_target(name: String) -> Result<(), String> {
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("could not open Sound settings: {e}")),
+        // The Sound control panel, where the exclusive mode and Communications settings are
+        // (https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams names Mmsys.cpl).
+        #[cfg(windows)]
+        "windows-sound-control-panel" => std::process::Command::new("control.exe")
+            .arg("mmsys.cpl")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("could not open the Sound control panel: {e}")),
         _ => Err(format!("{name} cannot be opened on this system")),
     }
 }

@@ -36,6 +36,23 @@ fn the_audio_endpoint_list_is_read_without_opening_a_device() {
     let endpoints = winapi::read_audio_endpoints().expect("the list of audio endpoints can be read, even when it is empty");
     println!("{} active audio endpoint(s)", endpoints.len());
     for endpoint in &endpoints {
-        println!("{} [{}]: {:?}", endpoint.name, endpoint.flow, endpoint.disable_sysfx);
+        println!(
+            "{} [{}]: enhancements {:?}, exclusive allow {:?}, exclusive priority {:?}",
+            endpoint.name, endpoint.flow, endpoint.disable_sysfx, endpoint.exclusive_allow, endpoint.exclusive_priority
+        );
     }
+}
+
+#[test]
+fn the_communications_setting_is_read_or_has_no_value() {
+    use livecanary_core::osprobe::windows::{ducking, DUCKING_KEY, DUCKING_VALUE};
+    let raw = winapi::read_user_dword(DUCKING_KEY, DUCKING_VALUE);
+    println!("UserDuckingPreference, as Windows returned it: {raw:?}");
+    let fact = ducking(&raw);
+    println!("judged: {fact:?}");
+    assert!(raw.is_ok(), "a value that is there or not there can be read");
+
+    // A value that does not exist is "no value", not an error.
+    let missing = winapi::read_user_dword(DUCKING_KEY, "LivecanaryNoSuchValue");
+    assert_eq!(missing, Ok(None));
 }

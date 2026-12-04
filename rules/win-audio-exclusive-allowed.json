@@ -1,0 +1,58 @@
+{
+  "id": "win-audio-exclusive-allowed",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [
+    {
+      "fact": "audio.exclusive_allowed_in_use",
+      "op": "eq",
+      "value": "on"
+    }
+  ],
+  "level": "warn",
+  "title": {
+    "en": "Another app can take a device OBS uses while it is not in use",
+    "ja": "使われていない間に、ほかのアプリがOBSの機材を独り占めできる設定です"
+  },
+  "message": {
+    "en": "On these devices, Windows lets an app take exclusive control when no other app is using the device (exclusive mode, without priority). Microsoft says that a request to use a device in shared mode fails while the device is used in exclusive mode. If another app takes one of these devices before OBS starts using it, OBS can fail to use it. A setting that was never changed has no stored value, so Livecanary takes it to have the Windows default (allowed). Microsoft does not document where Windows stores this setting. Livecanary reads the place where Windows stored it when the setting was changed on test machines.",
+    "ja": "これらの機材では、Windowsが、ほかのアプリが使っていないときに限り、アプリによる独り占め（排他モード）を許可しています。Microsoftの説明では、機材が独り占めされている間は、機材を共有して使おうとしても失敗します。OBSが使い始める前にほかのアプリがこの機材を独り占めすると、OBSがその機材を使えないことがあります。一度も変えていない設定には値が保存されていないので、Windowsの既定（許可する）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
+  },
+  "fix": [
+    {
+      "en": "Open the Sound control panel: use the button below, or run mmsys.cpl.",
+      "ja": "サウンドのコントロール パネルを開きます。下のボタンを押すか、「mmsys.cpl」を実行します。"
+    },
+    {
+      "en": "On the Playback or Recording tab, select the device named here, then click Properties.",
+      "ja": "「再生」か「録音」のタブで、ここに出ている機材を選び、「プロパティ」を押します。"
+    },
+    {
+      "en": "Click the Advanced tab.",
+      "ja": "「詳細」のタブを押します。"
+    },
+    {
+      "en": "Clear Allow applications to take exclusive control of this device.",
+      "ja": "「アプリケーションによりこのデバイスを排他的に制御できるようにする」のチェックを外します。"
+    },
+    {
+      "en": "If an app you use needs exclusive mode, keep the setting, and start OBS before that app.",
+      "ja": "独り占めが必要なアプリを使っているときは、設定はそのままにして、そのアプリより先にOBSを起動します。"
+    },
+    {
+      "en": "Click OK in both windows.",
+      "ja": "両方の窓で「OK」を押します。"
+    },
+    {
+      "en": "Restart Livecanary so that it reads the setting again.",
+      "ja": "Livecanaryを起動し直して、設定を読み直させます。"
+    }
+  ],
+  "open": "windows-sound-control-panel",
+  "names": "audio.exclusive_allowed_devices",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams",
+    "https://learn.microsoft.com/windows/win32/api/audioclient/nf-audioclient-iaudioclient-initialize"
+  ],
+  "checked": "2026-12-04"
+}
