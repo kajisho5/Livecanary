@@ -111,6 +111,11 @@ export const w = {
   },
   license: { en: "MIT License", ja: "MITライセンス" },
   other: { en: "日本語", ja: "English" },
+  // new: the words for the shared picture, for those who cannot see it
+  shareAlt: {
+    en: "Livecanary's checklist next to the page's title. The device names in it are made up.",
+    ja: "Livecanary の点検表と、このページの題。点検表の機材名は架空のものです。",
+  },
 } as const;
 
 export const say = (lang: Lang, word: W): string => word[lang];

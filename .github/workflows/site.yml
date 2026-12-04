@@ -41,6 +41,10 @@ jobs:
               echo "::error::$page loads or links something outside Livecanary's GitHub, its page and Apple's help"; exit 1
             fi
           done
+          # The pictures for shared links, named in each page, are on the site.
+          for lang in en ja; do test -s "site/dist/og-$lang.png"; done
+          grep -q 'content="https://kajisho5.github.io/Livecanary/og-en.png"' site/dist/index.html
+          grep -q 'content="https://kajisho5.github.io/Livecanary/og-ja.png"' site/dist/ja/index.html
           grep -q '「OBS」と「OBS Studio」は、OBS Project のソフトの名前です。' site/dist/ja/index.html
           grep -q 'not made, endorsed or affiliated with the OBS Project' site/dist/index.html
 

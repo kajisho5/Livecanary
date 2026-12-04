@@ -28,6 +28,14 @@ fn the_version_the_page_and_the_installer_for_this_pc_are_read() {
 }
 
 #[test]
+fn the_mac_app_for_both_kinds_of_mac_is_taken_before_the_one_for_apple_silicon_only() {
+    let both = r#"{"tag_name":"v0.9.0","published_at":"2026-12-10T03:20:00Z","html_url":"https://github.com/kajisho5/Livecanary/releases/tag/v0.9.0",
+        "assets":[{"name":"Livecanary_0.9.0_x64-setup.exe"},{"name":"Livecanary_0.9.0_aarch64.dmg"},{"name":"Livecanary_0.9.0_universal.dmg"}]}"#;
+    assert_eq!(parse_latest(both, Os::Macos).unwrap().file.as_deref(), Some("Livecanary_0.9.0_universal.dmg"));
+    assert_eq!(parse_latest(both, Os::Windows).unwrap().file.as_deref(), Some("Livecanary_0.9.0_x64-setup.exe"));
+}
+
+#[test]
 fn a_page_anywhere_else_is_refused() {
     for page in ["https://example.com/kajisho5/Livecanary/releases/tag/v0.8.0", "http://github.com/kajisho5/Livecanary/releases/tag/v0.8.0", "https://github.com/someone/Livecanary/releases/tag/v0.8.0", "https://github.com/kajisho5/Livecanary/releases/ x"] {
         assert!(parse_latest(&answer("v0.8.0", page), Os::Windows).is_err(), "{page}");
