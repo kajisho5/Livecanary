@@ -210,7 +210,7 @@ jobs:
         shell: bash
         run: |
           test -f step.log || exit 0
-          text=$(grep -i "^--- \|^waited \|msedgewebview2\|livecanary.exe\|no Livecanary\|lockfile\|No such file" step.log | head -n 40 | awk 'BEGIN { ORS = "%0A" } { gsub(/%/, "%25"); print }')
+          text=$(grep -i -e "^--- " -e "the window reached" -e "msedgewebview2" -e "livecanary.exe" -e "no Livecanary" -e "lockfile" -e "No such file" step.log | head -n 40 | awk 'BEGIN { ORS = "%0A" } { gsub(/%/, "%25"); print }')
           echo "::notice title=Between the two starts::$text"
       - name: Say why a step failed
         if: failure()
