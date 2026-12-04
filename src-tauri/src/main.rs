@@ -141,6 +141,9 @@ fn tray_image(state: State) -> Result<Image<'static>, String> {
     Image::from_bytes(bytes).map_err(|e| e.to_string())
 }
 
+/// Until the first look is done.
+const READING_TOOLTIP: &str = "Livecanary: reading this PC";
+
 fn tray_tooltip(state: State) -> &'static str {
     match state {
         State::Clear => "Livecanary: clear so far",
@@ -201,9 +204,9 @@ fn rank(state: State) -> u8 {
 /// Looks once, updates the record and the tray, and tells the window.
 fn tick(app: &AppHandle) {
     let shared = app.state::<Shared>();
-    let (report, worse, may_show) = {
+    let now = Local::now();
+    let (depth, previous) = {
         let mut inner = lock(&shared);
-        let now = Local::now();
         let live = inner.report.as_ref().is_some_and(|r| r.live);
         let every = if live { DEVICES_EVERY_TICKS_LIVE } else { DEVICES_EVERY_TICKS };
         let depth = if inner.ticks.is_multiple_of(FULL_EVERY_TICKS) {
@@ -214,9 +217,17 @@ fn tick(app: &AppHandle) {
             Depth::Log
         };
         inner.ticks += 1;
+        (depth, inner.sheet.clone())
+    };
 
-        crash::set_stage(Stage::Reading);
-        let (sheet, log) = probe::take_with(now, depth, inner.sheet.as_ref());
+    // Reading can take tens of seconds (a full look starts other programs). The state is not
+    // held meanwhile, so the window and the tray keep answering. Only this loop looks, so the
+    // previous look cannot change under it.
+    crash::set_stage(Stage::Reading);
+    let (sheet, log) = probe::take_with(now, depth, previous.as_ref());
+
+    let (report, worse, may_show) = {
+        let mut inner = lock(&shared);
         let reading = inner.load_reader.read();
         inner.load.add(reading);
         crash::set_stage(Stage::Judging);
@@ -334,9 +345,10 @@ fn guarded_tick(app: &AppHandle) {
     }
 }
 
+/// None until the first look is done; the report then arrives as the "report" event.
 #[tauri::command]
-fn get_report(shared: tauri::State<Shared>) -> Result<Report, String> {
-    lock(&shared).report.clone().ok_or_else(|| "still reading this PC".to_string())
+fn get_report(shared: tauri::State<Shared>) -> Option<Report> {
+    lock(&shared).report.clone()
 }
 
 /// The last 30 minutes of what the PC sent and how busy it was.
@@ -683,7 +695,7 @@ fn main() {
             let menu = Menu::with_items(app, &[&open, &quit])?;
             TrayIconBuilder::with_id(TRAY_ID)
                 .icon(tray_image(State::Waiting)?)
-                .tooltip(tray_tooltip(State::Waiting))
+                .tooltip(READING_TOOLTIP)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
@@ -698,14 +710,15 @@ fn main() {
                 })
                 .build(app)?;
 
-            // The first look happens before the window can ask for it.
             make_window_when_possible(app.handle().clone());
 
+            // The first look starts at once, away from the start-up: it can take tens of
+            // seconds, and the tray and the window must answer meanwhile. Until it is done the
+            // window says it is reading, and other programs find no result file.
             let handle = app.handle().clone();
-            guarded_tick(&handle);
             std::thread::spawn(move || loop {
-                std::thread::sleep(TICK);
                 guarded_tick(&handle);
+                std::thread::sleep(TICK);
             });
             crash::set_stage(Stage::Other);
             Ok(())

@@ -22,7 +22,8 @@ async function call<T>(command: string, args: Record<string, unknown>, inPreview
   return inPreview(await devPreview());
 }
 
-export const getReport = () => call<Report>("get_report", {}, (p) => p.report());
+// null until the first look is done; the report then arrives through onReport.
+export const getReport = () => call<Report | null>("get_report", {}, (p) => p.report());
 export const getLoad = () => call<LoadView>("get_load", {}, (p) => p.load());
 export const getTimeline = () => call<TimelineEvent[]>("get_timeline", {}, (p) => p.timeline());
 export const saveBaseline = () => call<Report>("save_baseline", {}, (p) => p.saveBaseline());
