@@ -1,0 +1,39 @@
+# Verification only. Runs by hand, or on a push to a branch named verify/...; never on main and
+# never as part of a release.
+#
+# It checks, on a throwaway Windows machine, that the values Livecanary reads for the sound
+# settings are the ones Windows stores when the setting is changed in the Sound control panel.
+# The virtual audio device is downloaded for the run and is not part of Livecanary.
+name: verify audio settings
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['verify/**']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Change sound settings on ${{ matrix.os }} with ${{ matrix.driver }} and read what Windows stored
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+        driver: [scream, vbcable]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the audio service and add a virtual audio device
+        shell: powershell
+        run: .github/verify/virtual-audio.ps1 -Driver ${{ matrix.driver }}
+      - name: Change each setting in the Sound control panel and show what was stored
+        shell: powershell
+        run: .github/verify/audio-settings.ps1 -Out verify-out
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: verify-${{ matrix.os }}-${{ matrix.driver }}
+          path: verify-out
+          if-no-files-found: warn
