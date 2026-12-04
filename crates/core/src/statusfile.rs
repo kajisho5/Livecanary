@@ -98,6 +98,19 @@ pub fn build(report: &Report, sheet: &FactSheet, rules: &[Rule], app_version: &s
     }
 }
 
+/// The file to write when Livecanary's own look at the PC keeps failing: the result is not
+/// known, and an earlier "clear" must not stay in place.
+pub fn unknown(app_version: &str, checked_at: &str, now: DateTime<Local>) -> StatusFile {
+    StatusFile {
+        format: FORMAT,
+        app_version: app_version.to_string(),
+        written_at: now.to_rfc3339_opts(SecondsFormat::Secs, false),
+        checked_at: checked_at.to_string(),
+        level: StatusLevel::Unknown,
+        findings: Vec::new(),
+    }
+}
+
 /// Writes the file into `dir`: first under another name, then moved into place, so a reader
 /// never sees a half-written file.
 pub fn write(dir: &Path, status: &StatusFile) -> Result<(), String> {

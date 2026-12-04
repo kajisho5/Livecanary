@@ -3,16 +3,19 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use chrono::Local;
+use livecanary_core::crash::{self, CrashList, Stage};
 use livecanary_core::facts::FactSheet;
 use livecanary_core::monitor::Monitor;
 use livecanary_core::probe::{self, Depth};
 use livecanary_core::report::{self, Report, State};
 use livecanary_core::rules::{self, Rule};
+use livecanary_core::selfcheck::{self, Notice, SelfCheck};
 use livecanary_core::statusfile::{self, WriteLog};
+use livecanary_core::store::{self, FileState};
 use livecanary_core::timeline::{self, Event};
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
@@ -28,6 +31,32 @@ const TICK: Duration = Duration::from_secs(5);
 const DEVICES_EVERY_TICKS: u64 = 3;
 const DEVICES_EVERY_TICKS_LIVE: u64 = 6;
 const FULL_EVERY_TICKS: u64 = 360;
+
+/// The shapes of Livecanary's own files. Raise a number whenever a field is removed, renamed
+/// or changes meaning, and add the step that reads the older shape in the same change.
+const SETTINGS_FORMAT: u32 = 1;
+const BASELINE_FORMAT: u32 = 1;
+const TIMELINE_FORMAT: u32 = 1;
+const SEEN_FORMAT: u32 = 1;
+
+/// Making the window can fail for a while: on Windows, when an earlier Livecanary was ended
+/// by force, its window processes (WebView2) stay for some tens of seconds and hold the
+/// window's folder, and a new window cannot be made until they are gone ("The requested
+/// resource is in use"; about 36 seconds on GitHub's Windows machine). Livecanary starts
+/// anyway, keeps looking at the PC, and tries the window again this often, this many times.
+const WINDOW_RETRY: Duration = Duration::from_secs(2);
+const WINDOW_TRIES: u32 = 60;
+
+/// The built-in font files the window is expected to load (3 weights, Latin and Japanese).
+const FONTS: u32 = 6;
+
+/// What the user has already been shown, so that it is not shown again.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+struct Seen {
+    /// The time of the newest crash record the user has looked at.
+    #[serde(default)]
+    crash: Option<String>,
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct Settings {
@@ -57,25 +86,30 @@ struct Inner {
     ticks: u64,
     /// Whether the last write of `status.json` worked.
     status_log: WriteLog,
-    /// Problems with Livecanary's own files, shown instead of being swallowed.
-    trouble: Option<String>,
+    /// What Livecanary found about its own parts and files. Shown in the self-check; a part
+    /// that failed does not stop the rest.
+    health: selfcheck::Inputs,
+    seen: Seen,
 }
 
 struct Shared(Mutex<Inner>);
 
-fn read_json<T: for<'a> Deserialize<'a>>(path: &Path) -> Result<Option<T>, String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map(Some).map_err(|e| format!("{} could not be read: {e}", path.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(format!("{} could not be opened: {e}", path.display())),
-    }
+/// The state, also after a part stopped while holding it. One failed look must not make every
+/// later look, and the window, fail too.
+fn lock(shared: &Shared) -> MutexGuard<'_, Inner> {
+    shared.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-fn write_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, text).map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("could not save {}: {e}", path.display()))
+/// Saves the timeline and notes in the self-check whether that worked.
+fn save_timeline(inner: &mut Inner) {
+    crash::set_stage(Stage::Saving);
+    match store::save(&inner.dir.join("timeline.json"), TIMELINE_FORMAT, &inner.events) {
+        Ok(()) => {
+            inner.health.timeline_not_saved = None;
+            inner.health.timeline = FileState::Ok;
+        }
+        Err(why) => inner.health.timeline_not_saved = Some(why),
+    }
 }
 
 fn tray_image(state: State) -> Result<Image<'static>, String> {
@@ -95,6 +129,38 @@ fn tray_tooltip(state: State) -> &'static str {
         State::Alert => "Livecanary: a problem right now",
         State::Waiting => "Livecanary: waiting for OBS",
     }
+}
+
+/// Makes the window (hidden) from its settings in `tauri.conf.json`.
+fn make_window(app: &AppHandle) -> Result<(), String> {
+    let config = app.config().app.windows.iter().find(|w| w.label == "main").ok_or_else(|| "the window has no settings".to_string())?;
+    let made = tauri::WebviewWindowBuilder::from_config(app, config).and_then(|builder| builder.build());
+    made.map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Makes the window, and if that fails keeps trying for a while, away from the rest of the
+/// start-up: the tray and the looking do not wait for the window. What happened is kept for
+/// the self-check; a failure is never hidden.
+fn make_window_when_possible(app: AppHandle) {
+    std::thread::spawn(move || {
+        for attempt in 1..=WINDOW_TRIES {
+            let outcome = make_window(&app);
+            let made = outcome.is_ok();
+            {
+                let shared = app.state::<Shared>();
+                let mut inner = lock(&shared);
+                inner.health.window_not_made = outcome.err().map(|why| (attempt, why));
+            }
+            if made {
+                return;
+            }
+            // A window that was only half made must not stay behind.
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.destroy();
+            }
+            std::thread::sleep(WINDOW_RETRY);
+        }
+    });
 }
 
 fn show_window(app: &AppHandle) {
@@ -117,43 +183,45 @@ fn rank(state: State) -> u8 {
 fn tick(app: &AppHandle) {
     let shared = app.state::<Shared>();
     let (report, worse, may_show) = {
-        let mut inner = shared.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut inner = lock(&shared);
         let now = Local::now();
         let live = inner.report.as_ref().is_some_and(|r| r.live);
         let every = if live { DEVICES_EVERY_TICKS_LIVE } else { DEVICES_EVERY_TICKS };
-        let depth = if inner.ticks % FULL_EVERY_TICKS == 0 {
+        let depth = if inner.ticks.is_multiple_of(FULL_EVERY_TICKS) {
             Depth::Full
-        } else if inner.ticks % every == 0 {
+        } else if inner.ticks.is_multiple_of(every) {
             Depth::Devices
         } else {
             Depth::Log
         };
         inner.ticks += 1;
 
+        crash::set_stage(Stage::Reading);
         let (sheet, log) = probe::take_with(now, depth, inner.sheet.as_ref());
+        crash::set_stage(Stage::Judging);
         let history = inner.events.clone();
         let new_events = inner.monitor.observe(&sheet, log.as_ref(), now, &history);
         if !new_events.is_empty() {
             inner.events.extend(new_events);
             timeline::prune(&mut inner.events, now);
-            if let Err(why) = timeline::save(&inner.dir.join("timeline.json"), &inner.events) {
-                inner.trouble = Some(why);
-            }
+            save_timeline(&mut inner);
         }
 
-        let report = report::build(&sheet, &inner.rules, inner.baseline.as_ref(), &inner.events, now);
+        crash::set_stage(Stage::Judging);
+        let mut report = report::build(&sheet, &inner.rules, inner.baseline.as_ref(), &inner.events, now);
+        selfcheck::note_baseline(&mut report, &inner.health.baseline);
 
         // The same result, in a fixed shape, for other programs on this PC. If it cannot be
         // written, Livecanary carries on and puts the reason into its own record.
         let status = statusfile::build(&report, &sheet, &inner.rules, env!("CARGO_PKG_VERSION"), Local::now());
+        crash::set_stage(Stage::Saving);
         let outcome = statusfile::write(&inner.dir, &status);
         if let Some(event) = inner.status_log.note(outcome, now) {
             inner.events.push(event);
             timeline::prune(&mut inner.events, now);
-            if let Err(why) = timeline::save(&inner.dir.join("timeline.json"), &inner.events) {
-                inner.trouble = Some(why);
-            }
+            save_timeline(&mut inner);
         }
+        crash::set_stage(Stage::Other);
 
         let before = inner.report.as_ref().map(|r| rank(r.state)).unwrap_or(0);
         let worse = rank(report.state) > before;
@@ -161,6 +229,7 @@ fn tick(app: &AppHandle) {
         let may_show = !report.live || (report.state == State::Alert && inner.settings.show_alerts_while_live);
         inner.sheet = Some(sheet);
         inner.report = Some(report.clone());
+        inner.health.look_failures = 0;
         (report, worse, may_show)
     };
 
@@ -176,26 +245,41 @@ fn tick(app: &AppHandle) {
     }
 }
 
-#[tauri::command]
-fn get_report(shared: tauri::State<Shared>) -> Result<Report, String> {
-    let inner = shared.0.lock().map_err(|_| "Livecanary's state is unavailable".to_string())?;
-    if let Some(why) = &inner.trouble {
-        return Err(why.clone());
+/// One look, kept apart from the rest: if it stops part-way, a record is written (by the hook
+/// set at start-up), the failure is counted, and the next look is tried as usual. After three
+/// failures in a row, other programs are told that the result is not known.
+fn guarded_tick(app: &AppHandle) {
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tick(app)));
+    if outcome.is_ok() {
+        return;
     }
-    inner.report.clone().ok_or_else(|| "still reading this PC".to_string())
+    crash::set_stage(Stage::Other);
+    let shared = app.state::<Shared>();
+    let mut inner = lock(&shared);
+    inner.health.look_failures = inner.health.look_failures.saturating_add(1);
+    if inner.health.look_failures >= selfcheck::LOOK_FAILURES_TO_TELL {
+        let now = Local::now();
+        let checked_at = inner.report.as_ref().map(|r| r.generated_at.clone()).unwrap_or_else(|| now.to_rfc3339());
+        let _ = statusfile::write(&inner.dir, &statusfile::unknown(env!("CARGO_PKG_VERSION"), &checked_at, now));
+    }
 }
 
 #[tauri::command]
-fn get_timeline(shared: tauri::State<Shared>) -> Result<Vec<Event>, String> {
-    let inner = shared.0.lock().map_err(|_| "Livecanary's state is unavailable".to_string())?;
-    Ok(inner.events.clone())
+fn get_report(shared: tauri::State<Shared>) -> Result<Report, String> {
+    lock(&shared).report.clone().ok_or_else(|| "still reading this PC".to_string())
+}
+
+#[tauri::command]
+fn get_timeline(shared: tauri::State<Shared>) -> Vec<Event> {
+    lock(&shared).events.clone()
 }
 
 #[tauri::command]
 fn save_baseline(shared: tauri::State<Shared>) -> Result<Report, String> {
-    let mut inner = shared.0.lock().map_err(|_| "Livecanary's state is unavailable".to_string())?;
+    let mut inner = lock(&shared);
     let sheet = inner.sheet.clone().ok_or_else(|| "still reading this PC".to_string())?;
-    write_json(&inner.dir.join("baseline.json"), &sheet)?;
+    store::save(&inner.dir.join("baseline.json"), BASELINE_FORMAT, &sheet)?;
+    inner.health.baseline = FileState::Ok;
     let report = report::build(&sheet, &inner.rules, Some(&sheet), &inner.events, Local::now());
     inner.baseline = Some(sheet);
     inner.report = Some(report.clone());
@@ -203,9 +287,76 @@ fn save_baseline(shared: tauri::State<Shared>) -> Result<Report, String> {
 }
 
 #[tauri::command]
-fn get_settings(shared: tauri::State<Shared>) -> Result<Settings, String> {
-    let inner = shared.0.lock().map_err(|_| "Livecanary's state is unavailable".to_string())?;
-    Ok(inner.settings.clone())
+fn get_settings(shared: tauri::State<Shared>) -> Settings {
+    lock(&shared).settings.clone()
+}
+
+/// What the window shows about Livecanary itself.
+#[derive(Serialize)]
+struct SelfReport {
+    check: SelfCheck,
+    /// Shown first on the checklist. Empty while a stream is live or being recorded.
+    notices: Vec<Notice>,
+    crash_records: usize,
+}
+
+#[tauri::command]
+fn get_self(shared: tauri::State<Shared>) -> SelfReport {
+    let inner = lock(&shared);
+    let crashes = crash::list(&inner.dir);
+    let on_air = inner.report.as_ref().is_some_and(|r| r.live || r.recording);
+    SelfReport {
+        check: selfcheck::build(&inner.health, Local::now()),
+        notices: selfcheck::notices(&inner.health, crash::unseen(&crashes, inner.seen.crash.as_deref()), on_air),
+        crash_records: crashes.records.len(),
+    }
+}
+
+/// The window says how many of the built-in fonts it could load.
+#[tauri::command]
+fn report_fonts(shared: tauri::State<Shared>, loaded: u32) {
+    lock(&shared).health.fonts = Some((loaded.min(FONTS), FONTS));
+}
+
+#[tauri::command]
+fn get_crashes(shared: tauri::State<Shared>) -> CrashList {
+    crash::list(&lock(&shared).dir)
+}
+
+/// The user has opened the crash records: the newest one is not announced again.
+#[tauri::command]
+fn mark_crashes_seen(shared: tauri::State<Shared>) -> Result<(), String> {
+    let mut inner = lock(&shared);
+    let Some(newest) = crash::list(&inner.dir).records.first().map(|r| r.at.clone()) else { return Ok(()) };
+    if inner.seen.crash.as_deref() == Some(newest.as_str()) {
+        return Ok(());
+    }
+    inner.seen.crash = Some(newest);
+    store::save(&inner.dir.join("seen.json"), SEEN_FORMAT, &inner.seen)
+}
+
+/// Puts the crash records and the self-check into one text file in Livecanary's own `exports`
+/// folder and opens that folder. Nothing is sent: what happens to the file is up to the user.
+/// Returns the name of the file.
+#[tauri::command]
+fn export_records(shared: tauri::State<Shared>) -> Result<String, String> {
+    let (path, folder) = {
+        let inner = lock(&shared);
+        let now = Local::now();
+        let text = crash::export_text(&crash::list(&inner.dir), &selfcheck::build(&inner.health, now), env!("CARGO_PKG_VERSION"), now);
+        (crash::export(&inner.dir, &text, now)?, inner.dir.join(crash::EXPORT_FOLDER))
+    };
+    #[cfg(windows)]
+    let mut command = std::process::Command::new("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    // The file is written either way. If the folder cannot be opened, the window still says
+    // where the file is.
+    let _ = command.arg(&folder).spawn();
+    Ok(name)
 }
 
 #[tauri::command]
@@ -216,8 +367,9 @@ fn set_settings(app: AppHandle, shared: tauri::State<Shared>, settings: Settings
     let launcher = app.autolaunch();
     let result = if settings.autostart { launcher.enable() } else { launcher.disable() };
     result.map_err(|e| format!("could not change start-up: {e}"))?;
-    let mut inner = shared.0.lock().map_err(|_| "Livecanary's state is unavailable".to_string())?;
-    write_json(&inner.dir.join("settings.json"), &settings)?;
+    let mut inner = lock(&shared);
+    store::save(&inner.dir.join("settings.json"), SETTINGS_FORMAT, &settings)?;
+    inner.health.settings = FileState::Ok;
     inner.settings = settings.clone();
     Ok(settings)
 }
@@ -240,6 +392,14 @@ fn open_target(name: String) -> Result<(), String> {
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("could not open Sound settings: {e}")),
+        // The Sound control panel, where the exclusive mode and Communications settings are
+        // (https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams names Mmsys.cpl).
+        #[cfg(windows)]
+        "windows-sound-control-panel" => std::process::Command::new("control.exe")
+            .arg("mmsys.cpl")
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("could not open the Sound control panel: {e}")),
         _ => Err(format!("{name} cannot be opened on this system")),
     }
 }
@@ -247,10 +407,7 @@ fn open_target(name: String) -> Result<(), String> {
 /// Opens a rule's source in the browser. Only addresses that appear in a bundled rule are allowed.
 #[tauri::command]
 fn open_source(shared: tauri::State<Shared>, url: String) -> Result<(), String> {
-    let known = {
-        let inner = shared.0.lock().map_err(|_| "Livecanary's state is unavailable".to_string())?;
-        inner.rules.iter().any(|r| r.sources.iter().any(|s| s == &url))
-    };
+    let known = lock(&shared).rules.iter().any(|r| r.sources.iter().any(|s| s == &url));
     if !known || !url.starts_with("https://") {
         return Err("that address is not a source of any rule".to_string());
     }
@@ -286,7 +443,12 @@ fn main() {
             get_settings,
             set_settings,
             open_target,
-            open_source
+            open_source,
+            get_self,
+            report_fonts,
+            get_crashes,
+            mark_crashes_seen,
+            export_records
         ])
         .on_window_event(|window, event| {
             // Closing the window keeps Livecanary in the tray.
@@ -296,53 +458,61 @@ fn main() {
             }
         })
         .setup(|app| {
+            crash::set_stage(Stage::Starting);
             let dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&dir)?;
+            // A folder that cannot be made or written does not stop Livecanary: it looks at
+            // the PC as usual, saves nothing, and says so in the self-check.
+            let folder = std::fs::create_dir_all(&dir).map_err(|e| format!("could not make the folder: {e}")).and_then(|()| store::can_write(&dir));
 
-            // A damaged file of our own is reported in the window, never silently replaced.
-            let mut trouble: Option<String> = None;
-            let first_run = !dir.join("settings.json").exists();
-            let settings: Settings = match read_json(&dir.join("settings.json")) {
-                Ok(found) => found.unwrap_or_default(),
-                Err(why) => {
-                    trouble.get_or_insert(why);
-                    Settings::default()
-                }
+            // From here on, a part that stops unexpectedly leaves a record on this PC.
+            let home = std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).ok();
+            crash::record_panics(dir.clone(), env!("CARGO_PKG_VERSION"), home);
+            crash::prune(&dir, Local::now());
+
+            // A file of our own that cannot be read is set aside and reported, never silently
+            // replaced. The last good copy is used if there is one.
+            let first_run = !dir.join("settings.json").exists() && !store::copy_path(&dir.join("settings.json")).exists();
+            let settings = store::load::<Settings>(&dir.join("settings.json"), SETTINGS_FORMAT);
+            let baseline = store::load::<FactSheet>(&dir.join("baseline.json"), BASELINE_FORMAT);
+            let events = store::load::<Vec<Event>>(&dir.join("timeline.json"), TIMELINE_FORMAT);
+            let seen = store::load::<Seen>(&dir.join("seen.json"), SEEN_FORMAT);
+            // The rules are inside the program and are checked when it is built. If they still
+            // cannot be read, Livecanary starts without them and says that nothing is judged.
+            let rules = std::panic::catch_unwind(rules::bundled).unwrap_or_default();
+
+            let health = selfcheck::Inputs {
+                fonts: None,
+                rules_loaded: rules.len(),
+                settings: settings.state,
+                baseline: baseline.state,
+                timeline: events.state,
+                timeline_not_saved: None,
+                folder,
+                look_failures: 0,
+                window_not_made: None,
             };
-            let baseline: Option<FactSheet> = match read_json(&dir.join("baseline.json")) {
-                Ok(found) => found,
-                Err(why) => {
-                    trouble.get_or_insert(why);
-                    None
-                }
-            };
-            let events = match timeline::load(&dir.join("timeline.json")) {
-                Ok(events) => events,
-                Err(why) => {
-                    trouble.get_or_insert(why);
-                    Vec::new()
-                }
-            };
+            let settings = settings.value.unwrap_or_default();
 
             if first_run && settings.autostart {
-                // Start with the PC by default; it can be turned off in Settings.
-                if let Err(e) = app.autolaunch().enable() {
-                    trouble.get_or_insert(format!("could not set Livecanary to start with this PC: {e}"));
-                }
+                // Start with the PC by default; it can be turned off in Settings. If that
+                // cannot be set, Livecanary still runs; Settings shows the reason when the
+                // user changes the choice there.
+                let _ = app.autolaunch().enable();
             }
 
             app.manage(Shared(Mutex::new(Inner {
                 dir,
-                rules: rules::bundled(),
+                rules,
                 settings,
                 sheet: None,
                 report: None,
-                baseline,
-                events,
+                baseline: baseline.value,
+                events: events.value.unwrap_or_default(),
                 monitor: Monitor::default(),
                 ticks: 0,
                 status_log: WriteLog::default(),
-                trouble,
+                health,
+                seen: seen.value.unwrap_or_default(),
             })));
 
             let open = MenuItem::with_id(app, "open", "Open Livecanary", true, None::<&str>)?;
@@ -366,12 +536,15 @@ fn main() {
                 .build(app)?;
 
             // The first look happens before the window can ask for it.
+            make_window_when_possible(app.handle().clone());
+
             let handle = app.handle().clone();
-            tick(&handle);
+            guarded_tick(&handle);
             std::thread::spawn(move || loop {
                 std::thread::sleep(TICK);
-                tick(&handle);
+                guarded_tick(&handle);
             });
+            crash::set_stage(Stage::Other);
             Ok(())
         })
         .run(tauri::generate_context!())

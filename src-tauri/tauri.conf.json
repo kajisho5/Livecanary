@@ -12,6 +12,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Livecanary",
         "width": 400,
         "height": 720,

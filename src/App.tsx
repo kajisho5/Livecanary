@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { getReport, getSettings, onReport, saveBaseline, setSettings } from "./backend";
+import { getReport, getSelf, getSettings, onReport, reportFonts, saveBaseline, setSettings } from "./backend";
 import { Checklist } from "./views/Checklist";
 import { ChangesView, DetailsView, FixView, SettingsView, TimelineView } from "./views/Pages";
+import { CrashView, SelfCheckView } from "./views/Own";
 import { t } from "./i18n";
-import type { Finding, Report, Settings } from "./types";
+import type { Finding, Report, SelfReport, Settings } from "./types";
 import { Button } from "./ui";
 
 export type View =
@@ -11,12 +12,27 @@ export type View =
   | { name: "fix"; finding: Finding }
   | { name: "changes" }
   | { name: "timeline" }
-  | { name: "settings" }
-  | { name: "details" };
+  | { name: "settings"; review?: boolean }
+  | { name: "details" }
+  | { name: "crash" }
+  | { name: "selfcheck" };
+
+/** The built-in fonts: three weights each of the Latin and the Japanese face. */
+const FONTS: [string, string][] = [400, 500, 600].flatMap((weight): [string, string][] => [
+  [`${weight} 16px "IBM Plex Sans"`, "Aa"],
+  [`${weight} 16px "IBM Plex Sans JP"`, "あ"],
+]);
+
+/** How many of the built-in fonts the window could load. */
+async function countFonts(): Promise<number> {
+  const loaded = await Promise.all(FONTS.map(([font, text]) => document.fonts.load(font, text).then((faces) => faces.length > 0, () => false)));
+  return loaded.filter(Boolean).length;
+}
 
 export function App() {
   const [report, setReport] = useState<Report | null>(null);
   const [settings, setSettingsState] = useState<Settings | null>(null);
+  const [own, setOwn] = useState<SelfReport | null>(null);
   const [view, setView] = useState<View>({ name: "checklist" });
   const [error, setError] = useState<string | null>(null);
 
@@ -33,11 +49,23 @@ export function App() {
       .catch((e: unknown) => setError(String(e)));
   }, []);
 
+  // Livecanary's own state. If it cannot be fetched, the checklist is still shown.
+  const loadOwn = useCallback(() => {
+    getSelf().then(setOwn, () => undefined);
+  }, []);
+
   useEffect(() => {
     load();
-    const stop = onReport(setReport);
+    // The self-check needs to know whether the built-in fonts arrived.
+    void countFonts()
+      .then(reportFonts)
+      .then(loadOwn, loadOwn);
+    const stop = onReport((next) => {
+      setReport(next);
+      loadOwn();
+    });
     return () => void stop.then((off) => off());
-  }, [load]);
+  }, [load, loadOwn]);
 
   const lang = settings?.language ?? "en";
   useEffect(() => {
@@ -57,7 +85,10 @@ export function App() {
     return <div className="p-5 text-sm text-mute">{t(lang, "loading")}</div>;
   }
 
-  const back = () => setView({ name: "checklist" });
+  const back = () => {
+    loadOwn();
+    setView({ name: "checklist" });
+  };
   const keepBaseline = () =>
     saveBaseline()
       .then(setReport)
@@ -75,10 +106,28 @@ export function App() {
     case "timeline":
       return <TimelineView lang={lang} onBack={back} />;
     case "settings":
-      return <SettingsView lang={lang} settings={settings} onChange={(next) => void change({ ...next, language_chosen: true })} onBack={back} />;
+      return (
+        <SettingsView
+          lang={lang}
+          settings={settings}
+          crashRecords={own?.crash_records ?? 0}
+          go={setView}
+          onChange={(next) => void change({ ...next, language_chosen: true })}
+          onBack={() => {
+            // Opened from the self-check to review settings that came from a copy: going
+            // back saves what was reviewed, so the copy is no longer what is in use.
+            if (view.review) void change(settings).then(back);
+            else back();
+          }}
+        />
+      );
+    case "crash":
+      return <CrashView lang={lang} onBack={back} />;
+    case "selfcheck":
+      return own ? <SelfCheckView lang={lang} check={own.check} go={setView} onBack={back} /> : <div className="p-5 text-sm text-mute">{t(lang, "loading")}</div>;
     case "details":
       return <DetailsView lang={lang} report={report} onBack={back} />;
     default:
-      return <Checklist lang={lang} report={report} go={setView} onSaveBaseline={keepBaseline} />;
+      return <Checklist lang={lang} report={report} notices={own?.notices ?? []} go={setView} onSaveBaseline={keepBaseline} />;
   }
 }

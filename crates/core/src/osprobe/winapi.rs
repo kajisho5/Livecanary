@@ -9,11 +9,19 @@
 //!   https://learn.microsoft.com/windows/win32/coreaudio/device-properties
 //! - `PKEY_AudioEndpoint_Disable_SysFx`:
 //!   https://learn.microsoft.com/windows/win32/coreaudio/pkey-audioendpoint-disable-sysfx
+//! - `RegGetValueW` with `RRF_RT_REG_DWORD` (reads one value; no key is opened for writing):
+//!   https://learn.microsoft.com/windows/win32/api/winreg/nf-winreg-reggetvaluew
+//!
+//! The calls are documented. Two things read through them are not: the property keys of the
+//! exclusive mode settings and the registry value of the Communications setting. See
+//! `EXCLUSIVE_FMTID` and `DUCKING_KEY` in `windows.rs` for how they were found.
 
-use super::windows::{PowerRead, RawEndpoint, RawProperty};
+use super::windows::{PowerRead, RawEndpoint, RawProperty, EXCLUSIVE_ALLOW_PID, EXCLUSIVE_FMTID, EXCLUSIVE_PRIORITY_PID};
 use windows::core::GUID;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
-use windows::Win32::Foundation::{LocalFree, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HLOCAL, PROPERTYKEY};
+use windows::core::HSTRING;
+use windows::Win32::Foundation::{LocalFree, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HLOCAL, PROPERTYKEY};
+use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::Media::Audio::{
     eCapture, eRender, EDataFlow, IMMDeviceEnumerator, MMDeviceEnumerator, PKEY_AudioEndpoint_Disable_SysFx, DEVICE_STATE_ACTIVE,
 };
@@ -134,6 +142,7 @@ fn read_property(store: &IPropertyStore, key: &PROPERTYKEY) -> Result<Copied, St
 }
 
 fn endpoints(enumerator: &IMMDeviceEnumerator, flow: EDataFlow, label: &'static str, into: &mut Vec<RawEndpoint>) -> Result<(), String> {
+    let exclusive = guid(EXCLUSIVE_FMTID)?;
     // SAFETY: plain COM calls on objects this function owns. `OpenPropertyStore` is asked for
     // read access only, and the endpoint is never activated.
     unsafe {
@@ -150,13 +159,18 @@ fn endpoints(enumerator: &IMMDeviceEnumerator, flow: EDataFlow, label: &'static 
                 Copied::Text(name) => name,
                 _ => return Err(format!("a {label} device has no readable name")),
             };
-            let disable_sysfx = read_property(&store, &PKEY_AudioEndpoint_Disable_SysFx).map(|value| match value {
-                Copied::Empty => RawProperty::Empty,
-                Copied::Number(n) => RawProperty::Number(n),
-                Copied::Text(_) => RawProperty::Other(VT_LPWSTR.0),
-                Copied::Other(vt) => RawProperty::Other(vt),
-            });
-            into.push(RawEndpoint { name, flow: label, disable_sysfx });
+            let raw = |key: &PROPERTYKEY| {
+                read_property(&store, key).map(|value| match value {
+                    Copied::Empty => RawProperty::Empty,
+                    Copied::Number(n) => RawProperty::Number(n),
+                    Copied::Text(_) => RawProperty::Other(VT_LPWSTR.0),
+                    Copied::Other(vt) => RawProperty::Other(vt),
+                })
+            };
+            let disable_sysfx = raw(&PKEY_AudioEndpoint_Disable_SysFx);
+            let exclusive_allow = raw(&PROPERTYKEY { fmtid: exclusive, pid: EXCLUSIVE_ALLOW_PID });
+            let exclusive_priority = raw(&PROPERTYKEY { fmtid: exclusive, pid: EXCLUSIVE_PRIORITY_PID });
+            into.push(RawEndpoint { name, flow: label, disable_sysfx, exclusive_allow, exclusive_priority });
         }
     }
     Ok(())
@@ -187,4 +201,31 @@ pub fn read_audio_endpoints() -> Result<Vec<RawEndpoint>, String> {
         }
     });
     reader.join().map_err(|_| "the audio reader stopped unexpectedly".to_string())?
+}
+
+/// Reads one `REG_DWORD` value under `HKEY_CURRENT_USER`. `Ok(None)` when the key or the value
+/// does not exist. Any other failure, a value of another type included, is an error.
+pub fn read_user_dword(key: &str, value: &str) -> Result<Option<u32>, String> {
+    let mut data = 0u32;
+    let mut size = std::mem::size_of::<u32>() as u32;
+    // SAFETY: the buffer is one u32 and `size` says so. `RegGetValueW` opens the key for
+    // reading only and closes it again.
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            &HSTRING::from(key),
+            &HSTRING::from(value),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut data as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    if code == ERROR_SUCCESS {
+        Ok(Some(data))
+    } else if code == ERROR_FILE_NOT_FOUND {
+        Ok(None)
+    } else {
+        Err(format!("HKEY_CURRENT_USER\\{key}\\{value} could not be read (RegGetValueW error {})", code.0))
+    }
 }

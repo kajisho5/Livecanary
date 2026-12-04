@@ -26,6 +26,7 @@ const COMPARED: &[(&str, &str, &str)] = &[
     ("obs.reconnect", "Automatic reconnect setting changed", "自動再接続の設定が変わりました"),
     ("os.version", "The operating system was updated", "OSが更新されました"),
     ("power.usb_selective_suspend_ac", "USB power saving setting changed", "USBの省電力の設定が変わりました"),
+    ("os.communications_ducking", "Communications setting in Sound changed", "サウンドの「通信」の設定が変わりました"),
     ("power.sleep", "Sleep timer changed", "スリープまでの時間が変わりました"),
     ("power.displaysleep", "Display sleep timer changed", "画面が消えるまでの時間が変わりました"),
 ];
@@ -134,6 +135,27 @@ pub fn diff(baseline: &FactSheet, current: &FactSheet) -> Vec<Change> {
             title: Text::new(
                 format!("Audio enhancements setting changed for {}", old.name),
                 format!("{} のオーディオ拡張機能の設定が変わりました", old.name),
+            ),
+            was: was.to_string(),
+            now: now.to_string(),
+        });
+    }
+
+    // Exclusive mode, device by device. Windows updates have been reported to turn settings
+    // like this back on, so a change shows up here even when no rule fires.
+    for old in &baseline.audio {
+        let Some(new) = current.audio.iter().find(|e| e.name == old.name && e.flow == old.flow) else { continue };
+        let (Some(was), Some(now)) = (old.exclusive.get_str(), new.exclusive.get_str()) else { continue };
+        if was == now {
+            continue;
+        }
+        changes.push(Change {
+            key: format!("audio.exclusive:{}:{}", old.flow, old.name),
+            // Allowed again on a device OBS uses: that is what the rules look for.
+            level: if now != "off" && new.used_by_obs { Level::Warn } else { Level::Info },
+            title: Text::new(
+                format!("Exclusive mode setting changed for {}", old.name),
+                format!("{} の排他モードの設定が変わりました", old.name),
             ),
             was: was.to_string(),
             now: now.to_string(),

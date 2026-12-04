@@ -4,7 +4,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Report, Settings, TimelineEvent } from "./types";
+import type { CrashList, Report, SelfReport, Settings, TimelineEvent } from "./types";
 
 type Preview = typeof import("./dev/preview");
 let preview: Promise<Preview> | null = null;
@@ -29,6 +29,12 @@ export const getSettings = () => call<Settings>("get_settings", {}, (p) => p.set
 export const setSettings = (settings: Settings) => call<Settings>("set_settings", { settings }, (p) => p.setSettings(settings));
 export const openTarget = (name: string) => call<void>("open_target", { name }, () => undefined);
 export const openSource = (url: string) => call<void>("open_source", { url }, () => void window.open(url, "_blank", "noopener"));
+
+export const getSelf = () => call<SelfReport>("get_self", {}, (p) => p.selfReport());
+export const reportFonts = (loaded: number) => call<void>("report_fonts", { loaded }, () => undefined);
+export const getCrashes = () => call<CrashList>("get_crashes", {}, (p) => p.crashes());
+export const markCrashesSeen = () => call<void>("mark_crashes_seen", {}, () => undefined);
+export const exportRecords = () => call<string>("export_records", {}, (p) => p.exportRecords());
 
 export async function onReport(handler: (report: Report) => void): Promise<() => void> {
   if (!isTauri()) return () => undefined;

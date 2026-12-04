@@ -91,7 +91,22 @@ pub struct RawEndpoint {
     pub flow: &'static str,
     /// `PKEY_AudioEndpoint_Disable_SysFx`.
     pub disable_sysfx: Result<RawProperty, String>,
+    /// "Allow applications to take exclusive control of this device": property 3 of
+    /// [`EXCLUSIVE_FMTID`]. Not documented by Microsoft (see there).
+    pub exclusive_allow: Result<RawProperty, String>,
+    /// "Give exclusive mode applications priority": property 4 of [`EXCLUSIVE_FMTID`].
+    pub exclusive_priority: Result<RawProperty, String>,
 }
+
+/// Where Windows stores an endpoint's two exclusive mode check boxes, as property 3 ("Allow")
+/// and property 4 ("Priority") of this format identifier. **Microsoft does not document this.**
+/// It was found by changing each check box in the Sound control panel and comparing what
+/// Windows stored before and after (`.github/verify/audio-settings.ps1` on the branch
+/// `verify/audio-settings`, 2026-12-04, Windows Server 2022 and 2025): 1 when checked, 0 when
+/// cleared, and no value at all on a device whose setting was never changed.
+pub const EXCLUSIVE_FMTID: &str = "b3f8fa53-0004-438e-9003-51a46e139bfc";
+pub const EXCLUSIVE_ALLOW_PID: u32 = 3;
+pub const EXCLUSIVE_PRIORITY_PID: u32 = 4;
 
 /// Values of `PKEY_AudioEndpoint_Disable_SysFx`, as Microsoft documents them.
 pub const ENDPOINT_SYSFX_ENABLED: u32 = 0;
@@ -111,7 +126,91 @@ pub fn audio_endpoint(raw: &RawEndpoint) -> AudioEndpoint {
         Ok(RawProperty::Other(vt)) => Fact::not_known(&format!("Windows gave a value of an unexpected type ({vt})")),
         Err(why) => Fact::not_known(why),
     };
-    AudioEndpoint { name: raw.name.clone(), flow: raw.flow.to_string(), enhancements, used_by_obs: false }
+    AudioEndpoint {
+        name: raw.name.clone(),
+        flow: raw.flow.to_string(),
+        enhancements,
+        exclusive: exclusive_mode(&raw.exclusive_allow, &raw.exclusive_priority),
+        used_by_obs: false,
+    }
+}
+
+/// One exclusive mode check box: checked, cleared, or never changed (no value stored).
+enum CheckBox {
+    Checked,
+    Cleared,
+    NeverChanged,
+}
+
+fn check_box(raw: &Result<RawProperty, String>, which: &str) -> Result<CheckBox, String> {
+    match raw {
+        Ok(RawProperty::Number(1)) => Ok(CheckBox::Checked),
+        Ok(RawProperty::Number(0)) => Ok(CheckBox::Cleared),
+        Ok(RawProperty::Empty) => Ok(CheckBox::NeverChanged),
+        Ok(RawProperty::Number(other)) => Err(format!("Windows stored a value for \"{which}\" that was not seen when the setting was changed ({other})")),
+        Ok(RawProperty::Other(vt)) => Err(format!("Windows stored \"{which}\" as an unexpected type ({vt})")),
+        Err(why) => Err(why.clone()),
+    }
+}
+
+/// Turns the two stored check boxes into "off", "allowed" (exclusive use allowed, without
+/// priority over the apps already using the device) or "priority" (allowed, and an exclusive
+/// request takes the device even while other apps use it).
+///
+/// Where to read them is not documented by Microsoft ([`EXCLUSIVE_FMTID`]). A device whose
+/// setting was never changed has no stored value; it is taken to have Windows' default, which
+/// Microsoft documents as allowed, with priority
+/// (https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams). On the test
+/// machines, the Sound control panel showed both boxes checked for such a device.
+pub fn exclusive_mode(allow: &Result<RawProperty, String>, priority: &Result<RawProperty, String>) -> Fact {
+    const WHERE: &str = "the endpoint's stored exclusive mode settings (properties 3 and 4 of {b3f8fa53-0004-438e-9003-51a46e139bfc}, read-only). Microsoft does not document where these are stored";
+    const DEFAULT: &str = "no value is stored because the setting was never changed, so Windows' default is assumed";
+    let allow = match check_box(allow, "Allow applications to take exclusive control of this device") {
+        Ok(state) => state,
+        Err(why) => return Fact::not_known(&why),
+    };
+    match allow {
+        CheckBox::Cleared => return Fact::confirmed("off", &format!("\"Allow\" is cleared: {WHERE}")),
+        CheckBox::Checked | CheckBox::NeverChanged => {}
+    }
+    let allow_note = if matches!(allow, CheckBox::NeverChanged) { format!(" (\"Allow\": {DEFAULT})") } else { String::new() };
+    match check_box(priority, "Give exclusive mode applications priority") {
+        Ok(CheckBox::Checked) => Fact::confirmed("priority", &format!("\"Allow\" and \"Priority\" are checked{allow_note}: {WHERE}")),
+        Ok(CheckBox::NeverChanged) => {
+            Fact::confirmed("priority", &format!("\"Allow\" and \"Priority\" are on{allow_note} (\"Priority\": {DEFAULT}): {WHERE}"))
+        }
+        Ok(CheckBox::Cleared) => Fact::confirmed("allowed", &format!("\"Allow\" is on{allow_note} and \"Priority\" is cleared: {WHERE}")),
+        Err(why) => Fact::not_known(&why),
+    }
+}
+
+/// The choice on the Communications tab of the Sound control panel: what Windows does to other
+/// sounds when it detects communications activity.
+///
+/// Stored as `UserDuckingPreference` under `HKEY_CURRENT_USER\Software\Microsoft\Multimedia\Audio`.
+/// **Microsoft does not document this.** Each choice was made in the Sound control panel and the
+/// stored value compared (same check as [`EXCLUSIVE_FMTID`]): 0 mute all other sounds, 1 reduce
+/// by 80%, 2 reduce by 50%, 3 do nothing, and no value for a user who never changed it. With no
+/// value, Windows' default is assumed: reduce by 80%, which Microsoft documents
+/// (https://learn.microsoft.com/windows/win32/coreaudio/stream-attenuation).
+pub const DUCKING_KEY: &str = r"Software\Microsoft\Multimedia\Audio";
+pub const DUCKING_VALUE: &str = "UserDuckingPreference";
+
+/// `Ok(None)`: no value is stored.
+pub fn ducking(raw: &Result<Option<u32>, String>) -> Fact {
+    const WHERE: &str = "UserDuckingPreference in HKEY_CURRENT_USER\\Software\\Microsoft\\Multimedia\\Audio (read-only). Microsoft does not document where this is stored";
+    match raw {
+        Ok(Some(0)) => Fact::confirmed("mute", &format!("\"Mute all other sounds\": {WHERE}")),
+        Ok(Some(1)) => Fact::confirmed("80%", &format!("\"Reduce the volume of other sounds by 80%\": {WHERE}")),
+        Ok(Some(2)) => Fact::confirmed("50%", &format!("\"Reduce the volume of other sounds by 50%\": {WHERE}")),
+        Ok(Some(3)) => Fact::confirmed("off", &format!("\"Do nothing\": {WHERE}")),
+        Ok(None) => Fact::confirmed(
+            "80%",
+            &format!("no value is stored because the setting was never changed, so Windows' default (reduce the volume of other sounds by 80%) is assumed: {WHERE}"),
+        ),
+        Ok(Some(other)) => Fact::not_known(&format!("Windows stored a value that was not seen when the setting was changed ({other})")),
+        Err(why) => Fact::not_known(why),
+    }
 }
 
 fn as_list(value: Value) -> Vec<Value> {
@@ -211,6 +310,9 @@ fn probe_power(sheet: &mut FactSheet) {
 
 #[cfg(windows)]
 fn probe_audio(sheet: &mut FactSheet) {
+    let raw = super::winapi::read_user_dword(DUCKING_KEY, DUCKING_VALUE);
+    let fact = ducking(&raw);
+    sheet.facts.insert(crate::audio::DUCKING.to_string(), fact);
     match super::winapi::read_audio_endpoints() {
         Ok(raw) => {
             sheet.audio = raw.iter().map(audio_endpoint).collect();
