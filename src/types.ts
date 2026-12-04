@@ -15,6 +15,8 @@ export type Finding = {
   message: Text;
   fix: Text[];
   open: string | null;
+  /** Devices this finding is about. Empty for most rules. */
+  names: string[];
   sources: string[];
   checked: string;
   stale: boolean;

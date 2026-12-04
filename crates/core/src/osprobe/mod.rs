@@ -4,6 +4,8 @@ use crate::facts::FactSheet;
 
 pub mod macos;
 pub mod windows;
+#[cfg(windows)]
+pub mod winapi;
 
 /// Runs a command and returns its standard output as text. Never used with anything that writes.
 #[allow(dead_code)]

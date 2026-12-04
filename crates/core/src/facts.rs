@@ -19,6 +19,21 @@ pub struct Fact {
     pub how: String,
 }
 
+impl Fact {
+    pub fn confirmed(value: impl Into<Value>, how: &str) -> Fact {
+        Fact { value: value.into(), status: Status::Confirmed, how: how.to_string() }
+    }
+
+    pub fn not_known(why: &str) -> Fact {
+        Fact { value: Value::Null, status: Status::Unknown, how: why.to_string() }
+    }
+
+    /// The text value, only if it was confirmed.
+    pub fn get_str(&self) -> Option<&str> {
+        if self.status == Status::Confirmed { self.value.as_str() } else { None }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Device {
     /// Identifier the operating system gives the device. It can change when the device moves to
@@ -32,6 +47,19 @@ pub struct Device {
     pub used_by_obs: bool,
 }
 
+/// One audio endpoint as Windows lists it in Sound settings ("Speakers (Nimbus Audio 8)").
+/// Only its name and its settings are read. The device itself is never opened.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct AudioEndpoint {
+    pub name: String,
+    /// "playback" or "recording".
+    pub flow: String,
+    /// Audio enhancements: "on" or "off" when confirmed, otherwise unknown with the reason.
+    pub enhancements: Fact,
+    /// True when the current OBS log names this endpoint.
+    pub used_by_obs: bool,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct FactSheet {
     pub taken_at: String,
@@ -40,6 +68,12 @@ pub struct FactSheet {
     pub devices: Vec<Device>,
     /// Whether the device list itself could be read.
     pub devices_status: Option<Fact>,
+    /// Audio endpoints and their settings (Windows). Absent in sheets saved by older versions.
+    #[serde(default)]
+    pub audio: Vec<AudioEndpoint>,
+    /// Whether the list of audio endpoints could be read. `None` when it was not looked at.
+    #[serde(default)]
+    pub audio_status: Option<Fact>,
 }
 
 impl FactSheet {

@@ -24,6 +24,13 @@ export function FixView({ lang, finding, onBack }: { lang: Lang; finding: Findin
         </>
       }
     >
+      {finding.names.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {finding.names.map((name) => (
+            <Chip key={name}>{name}</Chip>
+          ))}
+        </div>
+      )}
       {finding.fix.length > 0 && (
         <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
           {finding.fix.map((step, i) => (

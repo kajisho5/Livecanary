@@ -95,6 +95,22 @@ OBS公式のログ解析ツールが Critical・Warning・Info の3段階なの�
 - 根拠：https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend 、https://support.microsoft.com/en-gb/windows/-change-selective-suspend-settings-a2312cb1-56ae-4174-9eb3-7c66461c6c19 、https://www.pugetsystems.com/labs/support-software/How-to-Disable-USB-Selective-Suspend-1190/
 - 未確認：管理者権限なしで両方を読めるか／Macに同等の設定があるか
 
+**USBの省電力：設定が表示されないPC（0.4.0）**
+- 読み方：電源のAPI（`PowerReadACValueIndex`・`PowerReadSettingAttributes`・`PowerEnumerate`）で読む。電源オプションに表示されていなくても読める
+- 設定が隠されているPC：同じ注意を出す。直し方は Microsoft が案内しているコマンド（`powercfg /SETACVALUEINDEX …`）にする
+- 設定そのものが無いPC：「当てはまりません」と情報で出す。「無効」とも「分からなかった」とも出さない
+- 「表示させる手順」は公式の根拠が見つからなかったので、入れていない
+- 根拠：https://learn.microsoft.com/windows/win32/api/powrprof/nf-powrprof-powerreadsettingattributes 、https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy
+
+**音の設定（Windows、0.4.0）**
+- 読むもの：機材（エンドポイント）ごとの「オーディオ拡張機能」。保存されている設定値（`PKEY_AudioEndpoint_Disable_SysFx`）を読むだけで、機材は開かない
+- 段階：注意。OBSのログに出ている再生機材で有効なときに出す。文言は「機材によっては音のひずみや雑音の原因になることがあります」
+- 値が保存されていない機材は「分からなかった」とする。Microsoft の説明に、値が無いときの意味が書かれていないため
+- 録音機材は読んで「前回との違い」に入れるが、ルールにはしていない（Microsoft の手順が出力の機材だけを扱っているため）
+- 「前回との違い」に入れる。OBSが使う再生機材で有効に変わったときは注意
+- 根拠：https://learn.microsoft.com/windows/win32/coreaudio/pkey-audioendpoint-disable-sysfx 、https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa
+- 入れていないもの：排他モードの許可、排他モードの優先、通信の設定（ほかの音を下げる）。何が起きるかは公式の説明があるが、設定値の読み方が公式の説明に見つからなかった。サンプルレートの食い違いも、公式の根拠が無いので入れていない
+
 **候補（根拠確認はこれから。取れたものだけ入れる）**
 - スリープ・画面オフのタイマー
 - Windows Update による自動再起動の予定

@@ -56,6 +56,9 @@ pub struct Rule {
     /// Name of a settings screen the app may open for the user. The app keeps its own fixed list.
     #[serde(default)]
     pub open: Option<String>,
+    /// A fact that holds a list of names (devices) this finding is about. Shown with it.
+    #[serde(default)]
+    pub names: Option<String>,
     pub sources: Vec<String>,
     /// Date the sources were last checked, `YYYY-MM-DD`.
     pub checked: String,
@@ -70,6 +73,9 @@ pub struct Finding {
     pub message: Text,
     pub fix: Vec<Text>,
     pub open: Option<String>,
+    /// The devices this is about, when the rule names a fact that lists them.
+    #[serde(default)]
+    pub names: Vec<String>,
     pub sources: Vec<String>,
     pub checked: String,
     /// The rule's sources were checked more than a year ago and should be looked at again.
@@ -78,6 +84,9 @@ pub struct Finding {
 
 const BUNDLED: &[&str] = &[
     include_str!("../../../rules/win-usb-selective-suspend.json"),
+    include_str!("../../../rules/win-usb-selective-suspend-hidden.json"),
+    include_str!("../../../rules/win-usb-selective-suspend-absent.json"),
+    include_str!("../../../rules/win-audio-enhancements-on.json"),
     include_str!("../../../rules/obs-recording-mp4.json"),
     include_str!("../../../rules/obs-not-admin.json"),
 ];
@@ -184,6 +193,13 @@ pub fn evaluate(rules: &[Rule], sheet: &FactSheet, today: chrono::NaiveDate) -> 
             message: rule.message.clone(),
             fix: rule.fix.clone(),
             open: rule.open.clone(),
+            names: rule
+                .names
+                .as_ref()
+                .and_then(|key| sheet.get(key))
+                .and_then(Value::as_array)
+                .map(|list| list.iter().filter_map(Value::as_str).map(str::to_string).collect())
+                .unwrap_or_default(),
             sources: rule.sources.clone(),
             checked: rule.checked.clone(),
             stale,

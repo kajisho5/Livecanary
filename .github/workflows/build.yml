@@ -44,7 +44,7 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            require: --require os.version --require power.usb_selective_suspend_ac --require-devices
+            require: --require os.version --require power.usb_selective_suspend_ac --require power.usb_selective_suspend_hidden --require-devices --require-audio-list
           - name: macOS
             os: macos-latest
             require: --require os.version --require power.sleep --require-devices
@@ -52,10 +52,41 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p livecanary-core
+      - name: Core tests (on Windows, also what the real Windows API returns)
+        run: cargo test -p livecanary-core -- --nocapture
       - name: Run the read-only probe on this machine
         shell: bash
         run: cargo run -p livecanary-core --bin livecanary-probe -- --pretty ${{ matrix.require }}
+      - name: Audio and power settings as read on this machine
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          cargo run -q -p livecanary-core --bin livecanary-probe > probe.json
+          echo "--- audio endpoints and their settings"
+          jq '{audio_status: .facts.audio_status, audio: .facts.audio}' probe.json
+          echo "--- facts about audio and USB power saving"
+          jq '.facts.facts | with_entries(select(.key | test("^(audio|power)\\.")))' probe.json
+      - name: Hide the USB setting on this throwaway machine, then read it again
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          # Livecanary never changes a setting. This step changes one itself, on a machine that is
+          # thrown away after the run, to check that a setting hidden from Power Options is still
+          # read and is reported as hidden.
+          usb=2a737441-1930-4402-8d77-b2bebba308a3
+          suspend=48e6b7a6-50f5-4782-a5d4-53bb8f07e226
+          read_it() {
+            cargo run -q -p livecanary-core --bin livecanary-probe -- --require power.usb_selective_suspend_ac > probe.json
+            jq -c '.facts.facts | {ac: ."power.usb_selective_suspend_ac".value, hidden: ."power.usb_selective_suspend_hidden".value}' probe.json
+            jq -c '[.report.rows[].findings[].rule_id]' probe.json
+          }
+          echo "--- as found"; read_it
+          powercfg -attributes $usb $suspend +ATTRIB_HIDE
+          echo "--- hidden"; read_it
+          jq -e '.facts.facts."power.usb_selective_suspend_hidden".value == true' probe.json
+          powercfg -attributes $usb $suspend -ATTRIB_HIDE
+          echo "--- shown"; read_it
+          jq -e '.facts.facts."power.usb_selective_suspend_hidden".value == false' probe.json
 
   app:
     name: Build the ${{ matrix.name }} app

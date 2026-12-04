@@ -23,10 +23,10 @@ on those facts.
 | | What it looks at | In this version |
 |---|---|---|
 | 01 Devices and drivers | Known problems for your OBS version and devices | The row exists, but there are no compatibility rules yet, so it always says **No data**. It never says "clear" without a rule. |
-| 02 Settings | PC and OBS settings that are risky for a live show | USB power saving (Windows), plain-MP4 recording, OBS not running as administrator |
+| 02 Settings | PC and OBS settings that are risky for a live show | USB power saving (Windows, also when Power Options hides the setting), audio enhancements on a playback device OBS uses (Windows), plain-MP4 recording, OBS not running as administrator |
 | 03 Early signs | Things slowly getting worse | Audio falling behind, read from the OBS log. Nothing else yet. |
 | 04 Incidents | A device dropping out, OBS stopping while live | Yes, with a clue about which side went first |
-| 05 Changes | What differs from a baseline you saved (last night's rehearsal) | OBS version, plugins, settings, devices, drivers, OS |
+| 05 Changes | What differs from a baseline you saved (last night's rehearsal) | OBS version, plugins, settings, devices, drivers, OS, audio enhancements per device (Windows) |
 
 While a stream is live, nothing appears on screen: only the tray icon changes. You can choose to
 see alerts in Settings.
@@ -38,6 +38,7 @@ see alerts in Settings.
 - It never sends anything about your PC anywhere. This version makes no network connections.
 - It never reads your stream key. The file that holds it is never opened.
 - It never opens your capture devices or audio devices, so it cannot fight OBS for them.
+  For audio devices it reads the name and the stored settings only; no stream is opened.
 
 ## Status: 0.1, an early build
 

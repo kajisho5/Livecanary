@@ -120,6 +120,26 @@ pub fn diff(baseline: &FactSheet, current: &FactSheet) -> Vec<Change> {
         }
     }
 
+    // Audio settings, device by device. Only what was confirmed both times is compared.
+    for old in &baseline.audio {
+        let Some(new) = current.audio.iter().find(|e| e.name == old.name && e.flow == old.flow) else { continue };
+        let (Some(was), Some(now)) = (old.enhancements.get_str(), new.enhancements.get_str()) else { continue };
+        if was == now {
+            continue;
+        }
+        changes.push(Change {
+            key: format!("audio.enhancements:{}:{}", old.flow, old.name),
+            // Turned on for a playback device OBS uses: that is what the rule looks for.
+            level: if now == "on" && new.used_by_obs && new.flow == "playback" { Level::Warn } else { Level::Info },
+            title: Text::new(
+                format!("Audio enhancements setting changed for {}", old.name),
+                format!("{} のオーディオ拡張機能の設定が変わりました", old.name),
+            ),
+            was: was.to_string(),
+            now: now.to_string(),
+        });
+    }
+
     changes.sort_by(|a, b| b.level.cmp(&a.level).then(a.key.cmp(&b.key)));
     changes
 }
