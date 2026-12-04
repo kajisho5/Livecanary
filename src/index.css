@@ -1,24 +1,25 @@
 @import "tailwindcss";
-@import "@fontsource/space-grotesk/500.css";
-@import "@fontsource/space-grotesk/600.css";
-@import "@fontsource/space-grotesk/700.css";
-@import "@fontsource/space-mono/400.css";
-@import "@fontsource/space-mono/700.css";
-@import "@fontsource/noto-sans-jp/500.css";
-@import "@fontsource/noto-sans-jp/700.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-jp/400.css";
+@import "@fontsource/ibm-plex-sans-jp/500.css";
+@import "@fontsource/ibm-plex-sans-jp/600.css";
 
+/* The values in DESIGN.md. Parts take them from here and never write a colour themselves. */
 @theme {
-  --color-ink: #111111;
-  --color-ink-soft: #2b2b2b;
-  --color-paper: #ffffff;
-  --color-clear: #2fbf71;
-  --color-check: #f6c90e;
-  --color-check-tint: #fff8d6;
-  --color-alert: #c62828;
-  --color-alert-tint: #fce4e4;
-  --color-quiet: #f2f2f2;
-  --font-sans: "Space Grotesk", "Noto Sans JP", system-ui, sans-serif;
-  --font-mono: "Space Mono", "Noto Sans JP", ui-monospace, monospace;
+  --color-panel: #1e2127;
+  --color-well: #0c0d10;
+  --color-raised: #262a31;
+  --color-edge: #31353d;
+  --color-ink: #f3f1ec;
+  --color-mute: #a3a7ae;
+  --color-faint: #4b5059;
+  --color-amber: #ffb020;
+  --color-on-amber: #1b1300;
+  --color-red: #ff4d4d;
+  --color-on-red: #ffffff;
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
 }
 
 html,
@@ -29,11 +30,12 @@ body,
 
 body {
   margin: 0;
-  background: var(--color-paper);
+  background: var(--color-panel);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-weight: 500;
+  font-weight: 400;
   -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
 }
 
 button,

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { getTimeline, openSource, openTarget } from "../backend";
 import { clock, dayAndClock, t } from "../i18n";
 import type { Finding, Lang, Report, Settings, TimelineEvent } from "../types";
-import { Button, Kicker, Page, Tag, TextLink } from "../ui";
+import { statusLabel } from "../i18n";
+import { Button, Chip, Glyph, Heading, Page, TextLink } from "../ui";
 
 export function FixView({ lang, finding, onBack }: { lang: Lang; finding: Finding; onBack: () => void }) {
   const target = finding.open;
@@ -10,10 +11,8 @@ export function FixView({ lang, finding, onBack }: { lang: Lang; finding: Findin
     <Page
       back={t(lang, "back")}
       onBack={onBack}
-      kicker={t(lang, "howToFixKicker")}
       title={finding.title[lang]}
       lead={finding.message[lang]}
-      tint={finding.level === "info" ? "" : "bg-check-tint"}
       footer={
         <>
           <span>
@@ -26,18 +25,20 @@ export function FixView({ lang, finding, onBack }: { lang: Lang; finding: Findin
       }
     >
       {finding.fix.length > 0 && (
-        <ol className="m-0 list-none p-0">
+        <ol className="m-0 flex list-none flex-col gap-[18px] p-0">
           {finding.fix.map((step, i) => (
-            <li key={i} className="flex gap-3 border-b-[1.5px] border-ink px-5 py-3">
-              <span className="w-5 shrink-0 pt-0.5 font-mono text-xs">{i + 1}</span>
-              <span className="text-[15px] leading-normal">{step[lang]}</span>
+            <li key={i} className="flex gap-3">
+              <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums shadow-[inset_0_0_0_1.5px_var(--color-ink)]">
+                {i + 1}
+              </span>
+              <span className="pt-0.5 text-base leading-normal">{step[lang]}</span>
             </li>
           ))}
         </ol>
       )}
-      <div className="flex grow flex-col gap-3 px-5 py-4">
-        {finding.fix.length > 0 && <p className="m-0 text-[13px] leading-relaxed text-ink-soft">{t(lang, "youDoThis")}</p>}
-        {finding.stale && <p className="m-0 text-[13px] leading-relaxed text-ink-soft">{t(lang, "staleRule")}</p>}
+      <div className="flex grow flex-col gap-3">
+        {finding.fix.length > 0 && <p className="m-0 text-sm leading-normal text-mute">{t(lang, "youDoThis")}</p>}
+        {finding.stale && <p className="m-0 text-sm leading-normal text-mute">{t(lang, "staleRule")}</p>}
         {target && (
           <div>
             <Button onClick={() => void openTarget(target)}>{t(lang, "openSettings")}</Button>
@@ -46,7 +47,7 @@ export function FixView({ lang, finding, onBack }: { lang: Lang; finding: Findin
         <div className="flex flex-col">
           {finding.sources.map((url) => (
             <TextLink key={url} onClick={() => void openSource(url)}>
-              <span className="break-all text-left">
+              <span className="break-all">
                 {t(lang, "source")}: {new URL(url).hostname}
               </span>
             </TextLink>
@@ -75,25 +76,26 @@ export function ChangesView({
     <Page
       back={t(lang, "back")}
       onBack={onBack}
-      kicker={`${t(lang, "changesKicker")} ${since}`}
       title={summary}
-      tint={changes.some((c) => c.level !== "info") ? "bg-check-tint" : ""}
+      lead={`${t(lang, "changesKicker")} ${since}`}
       footer={<span>{t(lang, "baselineLocal")}</span>}
     >
       {changes.map((c) => (
-        <div key={c.key} className="flex flex-col gap-1.5 border-b-[1.5px] border-ink px-5 py-3">
-          <Tag>{c.level === "info" ? "INFO" : "CHECK"}</Tag>
-          <div className="text-[15px] leading-snug font-semibold">{c.title[lang]}</div>
-          <dl className="m-0 grid grid-cols-[44px_minmax(0,1fr)] gap-y-0.5 text-[13px] leading-normal text-ink-soft">
-            <dt className="pt-0.5 font-mono text-[11px]">{t(lang, "was")}</dt>
-            <dd className="m-0 break-all">{c.was}</dd>
-            <dt className="pt-0.5 font-mono text-[11px]">{t(lang, "now")}</dt>
-            <dd className="m-0 break-all">{c.now}</dd>
-          </dl>
+        <div key={c.key} className="flex gap-3 border-t border-edge pt-4">
+          <Glyph status={c.level === "info" ? "clear" : "check"} lang={lang} size={22} />
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div className="text-[15px] leading-snug font-semibold">{c.title[lang]}</div>
+            <dl className="m-0 grid grid-cols-[44px_minmax(0,1fr)] gap-y-0.5 text-[13px] leading-normal text-mute">
+              <dt>{t(lang, "was")}</dt>
+              <dd className="m-0 break-all">{c.was}</dd>
+              <dt>{t(lang, "now")}</dt>
+              <dd className="m-0 break-all text-ink">{c.now}</dd>
+            </dl>
+          </div>
         </div>
       ))}
-      <div className="flex grow flex-col gap-3 px-5 py-4">
-        {changes.length === 0 && <p className="m-0 text-[13px] text-ink-soft">{t(lang, "noChanges")}</p>}
+      <div className="flex grow flex-col gap-3">
+        {changes.length === 0 && <p className="m-0 text-sm text-mute">{t(lang, "noChanges")}</p>}
         <div>
           <Button variant="outline" onClick={onKeep}>
             {t(lang, "keepAsBaseline")}
@@ -117,28 +119,23 @@ export function TimelineView({ lang, onBack }: { lang: Lang; onBack: () => void 
     <Page
       back={t(lang, "back")}
       onBack={onBack}
-      kicker={t(lang, "timelineKicker")}
       title={t(lang, "timelineTitle")}
       footer={<span>{t(lang, "keptLocal")}</span>}
     >
-      {error && <p className="m-0 px-5 py-3 font-mono text-xs break-all">{error}</p>}
-      {events && events.length === 0 && <p className="m-0 px-5 py-3 text-[13px] text-ink-soft">{t(lang, "timelineEmpty")}</p>}
+      {error && <p className="m-0 text-[13px] break-all text-mute">{error}</p>}
+      {events && events.length === 0 && <p className="m-0 text-sm text-mute">{t(lang, "timelineEmpty")}</p>}
       {newestFirst.map((e, i) => (
-        <div
-          key={`${e.at}-${i}`}
-          className={`flex items-baseline gap-3 border-b-[1.5px] border-ink px-5 py-3 ${e.level === "critical" ? "bg-alert-tint" : ""}`}
-        >
-          <div className="w-11 shrink-0 font-mono text-xs" title={e.at}>
+        <div key={`${e.at}-${i}`} className="flex items-start gap-3 border-t border-edge pt-3">
+          <div className="w-11 shrink-0 pt-px text-sm text-mute tabular-nums" title={e.at}>
             {clock(e.at)}
           </div>
-          <div className="flex min-w-0 grow flex-col gap-1.5 text-sm leading-snug">
-            <span>{e.text[lang]}</span>
-            {e.level === "critical" && <Tag>ALERT</Tag>}
-            {e.level === "warn" && <Tag>CHECK</Tag>}
+          <div className="flex min-w-0 grow flex-col items-start gap-1.5 text-[15px] leading-snug">
+            <span className={e.level === "info" ? "" : "font-semibold"}>{e.text[lang]}</span>
+            {e.level === "critical" && <Chip tone="red">{statusLabel.alert[lang]}</Chip>}
+            {e.level === "warn" && <Chip tone="amber">{statusLabel.check[lang]}</Chip>}
             {e.clue && (
-              <span className="text-[13px] leading-relaxed text-ink-soft">
-                <span className="font-mono text-[11px]">{t(lang, "clue")} </span>
-                {e.clue[lang]}
+              <span className="text-sm leading-normal text-mute">
+                {t(lang, "clue")}: {e.clue[lang]}
               </span>
             )}
           </div>
@@ -149,11 +146,7 @@ export function TimelineView({ lang, onBack }: { lang: Lang; onBack: () => void 
 }
 
 function Section({ children }: { children: string }) {
-  return (
-    <div className="border-b-[1.5px] border-ink bg-quiet px-5 py-2.5">
-      <Kicker>{children}</Kicker>
-    </div>
-  );
+  return <Heading>{children}</Heading>;
 }
 
 function Choice({
@@ -172,7 +165,7 @@ function Choice({
   sub: string;
 }) {
   return (
-    <label className="flex min-h-11 cursor-pointer items-start gap-3 border-b-[1.5px] border-ink px-5 py-3">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3">
       <input
         type={type}
         name={name}
@@ -182,7 +175,7 @@ function Choice({
       />
       <span className="flex flex-col gap-0.5">
         <span className="text-[15px] font-semibold">{label}</span>
-        <span className="text-[13px] leading-normal text-ink-soft">{sub}</span>
+        <span className="text-sm leading-normal text-mute">{sub}</span>
       </span>
     </label>
   );
@@ -200,7 +193,7 @@ export function SettingsView({
   onBack: () => void;
 }) {
   return (
-    <Page back={t(lang, "back")} onBack={onBack} kicker="LIVECANARY" title={t(lang, "settings")} footer={<span>{t(lang, "readOnly")}</span>}>
+    <Page back={t(lang, "back")} onBack={onBack} title={t(lang, "settings")} footer={<span>{t(lang, "readOnly")}</span>}>
       <Section>{t(lang, "whileLive")}</Section>
       <Choice
         type="radio"
@@ -227,7 +220,7 @@ export function SettingsView({
         label={t(lang, "autostart")}
         sub={t(lang, "autostartSub")}
       />
-      <div className="flex items-center justify-between gap-3 border-b-[1.5px] border-ink px-5 py-3">
+      <div className="flex items-center justify-between gap-3">
         <label htmlFor="lang" className="text-[15px] font-semibold">
           {t(lang, "language")}
         </label>
@@ -235,13 +228,13 @@ export function SettingsView({
           id="lang"
           value={settings.language}
           onChange={(e) => onChange({ ...settings, language: e.target.value === "ja" ? "ja" : "en" })}
-          className="min-h-11 rounded-none border-[1.5px] border-ink bg-paper px-3 text-[15px]"
+          className="min-h-11 rounded-full border-[1.5px] border-faint bg-well px-4 text-[15px] text-ink"
         >
           <option value="en">English</option>
           <option value="ja">日本語</option>
         </select>
       </div>
-      <p className="m-0 grow px-5 py-4 text-[13px] leading-relaxed text-ink-soft">{t(lang, "thirdParty")}</p>
+      <p className="m-0 grow border-t border-edge pt-4 text-sm leading-normal text-mute">{t(lang, "thirdParty")}</p>
     </Page>
   );
 }
@@ -251,12 +244,12 @@ export function DetailsView({ lang, report, onBack }: { lang: Lang; report: Repo
   const other = report.devices.filter((d) => !d.used_by_obs);
   const list = (devices: typeof used) =>
     devices.length === 0 ? (
-      <p className="m-0 border-b-[1.5px] border-ink px-5 py-3 text-[13px] text-ink-soft">{t(lang, "nothingHere")}</p>
+      <p className="m-0 text-sm text-mute">{t(lang, "nothingHere")}</p>
     ) : (
       devices.map((d) => (
-        <div key={d.id + d.name} className="flex flex-col gap-0.5 border-b-[1.5px] border-ink px-5 py-2.5">
-          <span className="text-sm font-semibold">{d.name}</span>
-          <span className="font-mono text-[11px] text-ink-soft">
+        <div key={d.id + d.name} className="flex flex-col gap-0.5">
+          <span className="text-[15px] font-semibold">{d.name}</span>
+          <span className="text-[13px] text-mute">
             {d.class}
             {d.driver_version ? ` / ${t(lang, "driver")} ${d.driver_version}` : ""}
           </span>
@@ -267,20 +260,20 @@ export function DetailsView({ lang, report, onBack }: { lang: Lang; report: Repo
     <Page
       back={t(lang, "back")}
       onBack={onBack}
-      kicker={t(lang, "detailsKicker")}
-      title={dayAndClock(report.generated_at, lang)}
+      title={t(lang, "details")}
+      lead={dayAndClock(report.generated_at, lang)}
       footer={<span>{t(lang, "readOnly")}</span>}
     >
       <Section>{t(lang, "devicesUsed")}</Section>
       {list(used)}
       <Section>{t(lang, "notRead")}</Section>
       {report.unknown.length === 0 ? (
-        <p className="m-0 border-b-[1.5px] border-ink px-5 py-3 text-[13px] text-ink-soft">{t(lang, "nothingHere")}</p>
+        <p className="m-0 text-sm text-mute">{t(lang, "nothingHere")}</p>
       ) : (
         report.unknown.map((u) => (
-          <div key={u.key} className="flex flex-col gap-0.5 border-b-[1.5px] border-ink px-5 py-2.5">
-            <span className="font-mono text-xs">{u.key}</span>
-            <span className="text-[13px] leading-normal text-ink-soft">{u.why}</span>
+          <div key={u.key} className="flex flex-col gap-0.5">
+            <span className="text-[15px] font-semibold break-all">{u.key}</span>
+            <span className="text-[13px] leading-normal text-mute">{u.why}</span>
           </div>
         ))
       )}
