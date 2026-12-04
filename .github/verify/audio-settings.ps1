@@ -424,6 +424,15 @@ foreach ($choice in $Choices) {
   $script:found[$label] = @{ changes = $changes; shown = $shown }
 }
 
+# Leave each kind of state behind, so that Livecanary's own reader can be checked against it
+# (product-reads.ps1): one playback device with priority cleared, one never changed, the
+# recording device with exclusive use not allowed, and the Communications setting on Do nothing.
+Flip 0 'priority' 0 'leave-playback-priority-cleared'
+Flip 1 'allow' 0 'leave-recording-allow-cleared'
+$sound = Open-Sound 3
+Say "  leave Communications on 'Do nothing' with $(Set-Button (Find-Control $sound 'Button' 'Do nothing*') 1)"
+Close-Window $sound $PSBTN_OK
+
 Say "=== as left"
 Show-Endpoints
 

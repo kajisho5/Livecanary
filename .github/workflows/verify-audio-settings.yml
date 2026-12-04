@@ -24,7 +24,7 @@ jobs:
         # Scream did not finish installing within 10 minutes on either image (2026-12-04).
         driver: [vbcable]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - name: Start the audio service and add a virtual audio device
@@ -33,6 +33,15 @@ jobs:
       - name: Change each setting in the Sound control panel and show what was stored
         shell: powershell
         run: .github/verify/audio-settings.ps1 -Out verify-out
+      - name: Build Livecanary's probe
+        shell: bash
+        run: cargo build --release -p livecanary-core --bin livecanary-probe
+      - name: Check that Livecanary reads what the Sound control panel left
+        shell: powershell
+        run: .github/verify/product-reads.ps1
+      - name: Run the real-Windows tests of the core
+        shell: bash
+        run: cargo test -p livecanary-core --test windows_real -- --nocapture
       - uses: actions/upload-artifact@v7
         if: always()
         with:
