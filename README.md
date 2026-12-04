@@ -1,101 +1,213 @@
-<p align="center"><img src="assets/logo/logo-on-dark.png" alt="Livecanary" height="80"></p>
+<p align="center"><img src="assets/logo/app-icon-256.png" width="128" alt="Livecanary app icon"></p>
 
-# Livecanary
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/logo-on-dark.svg">
+    <img src="assets/logo/logo-on-light.svg" height="48" alt="Livecanary">
+  </picture>
+</p>
 
-**A read-only canary for your streaming PC.** It sits in the tray, looks at OBS Studio and the
-PC it runs on, and tells you about the things that tend to go wrong *before* they do.
+<p align="center"><b>A read-only canary for your streaming PC.</b><br>
+It sits in the tray, reads OBS Studio and the PC it runs on, and points at the things that tend to go wrong before the show.<br>
+It never changes a setting, never connects to the network, and never reads your stream key.</p>
 
-When nothing is found the window stays white on dark, with no colour. Amber marks something to check. Red marks something that has gone wrong right now.
+<p align="center">
+  <a href="https://github.com/kajisho5/Livecanary/releases"><b>Download</b></a> ·
+  <a href="#what-it-looks-at">What it looks at</a> ·
+  <a href="#what-it-never-does">What it never does</a> ·
+  <a href="docs/ja/README.md">日本語</a>
+</p>
 
-![Three states of the Livecanary window](docs/screens/overview.png)
+<p align="center">
+  <a href="https://github.com/kajisho5/Livecanary/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/kajisho5/Livecanary?include_prereleases&label=release"></a>
+  <a href="https://github.com/kajisho5/Livecanary/actions/workflows/build.yml"><img alt="Build" src="https://github.com/kajisho5/Livecanary/actions/workflows/build.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/github/license/kajisho5/Livecanary"></a>
+</p>
+
+![The Livecanary window in three states: two things to look at, nothing to look at, and a problem right now](docs/screens/overview.png)
+
+When nothing is found, the window has no colour. Amber marks something to check before going
+live. Red marks a problem right now. The device names in the pictures are made up.
 
 > Livecanary is a third-party tool. It is not made by, endorsed by or affiliated with the OBS
 > Project. "OBS" and "OBS Studio" are names of their software.
 
-[日本語の説明はこちら](docs/ja/README.md)
-
 ## What it does
 
-Livecanary starts by **probing**: it collects facts about OBS and the PC, and marks each one as
-*confirmed* (with how it was checked) or *unknown*. Nothing is guessed. Everything else is built
-on those facts.
+Livecanary starts with a **probe**: it collects facts about OBS and the PC, and marks each one
+as *confirmed* (with how it was checked) or *unknown*. Nothing is guessed. A rule that needs a
+fact that could not be read does not fire, and the window says "could not read", never "clear".
 
-| | What it looks at | In this version |
-|---|---|---|
-| 01 Devices and drivers | Known problems for your OBS version and devices | The row exists, but there are no compatibility rules yet, so it always says **No data**. It never says "clear" without a rule. |
-| 02 Settings | PC and OBS settings that are risky for a live show | USB power saving (Windows, also when Power Options hides the setting), audio enhancements on a playback device OBS uses (Windows), plain-MP4 recording, OBS not running as administrator |
-| 03 Early signs | Things slowly getting worse | Audio falling behind, read from the OBS log. Nothing else yet. |
-| 04 Incidents | A device dropping out, OBS stopping while live | Yes, with a clue about which side went first |
-| 05 Changes | What differs from a baseline you saved (last night's rehearsal) | OBS version, plugins, settings, devices, drivers, OS, audio enhancements per device (Windows) |
+The window is one checklist with five rows, read from top to bottom:
+
+1. **Devices and drivers.** Known problems with this OBS version and these devices. Nothing yet: there are no compatibility rules, so this row always says there is no rule for your devices. It never says "clear" without a rule.
+2. **Settings.** PC and OBS settings that are risky for a live show. The checks are listed below.
+3. **Early signs.** Things slowly getting worse. Today that is audio falling behind, read from the OBS log, and nothing else.
+4. **Incidents.** A device disappearing, or OBS stopping while live, with a clue about which side went first.
+5. **Changes.** What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements per device (Windows).
 
 While a stream is live, nothing appears on screen: only the tray icon changes. You can choose to
-see alerts in Settings.
+see alerts while live in Settings. Events are kept in a timeline on the PC for 30 days. The
+window is in English and Japanese.
+
+## What it looks at
+
+Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
+last read. These are all the rules in version 0.4.0 (six files; three of them make up the USB check):
+
+- **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
+  device. For capture devices, cameras and audio interfaces this can cause a disconnect.
+  Livecanary shows the steps to turn it off.
+  Source: [Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
+- **The same, on a PC where Power Options hides the setting.** Windows. The setting is read
+  through the Windows power API, so it is read even when hidden. The steps use the `powercfg`
+  command Microsoft gives. On a PC that has no such setting, Livecanary says the check does not
+  apply.
+  Source: [Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
+- **Audio enhancements are on for a playback device that OBS uses.** Windows. Enhancements can
+  cause distortion or crackling on some devices. Livecanary names the devices and shows
+  Microsoft's steps. Turning them off does not always fix a sound problem.
+  Source: [Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa)
+- **Recordings are saved as plain MP4.** Windows and macOS. If OBS or the PC stops in the middle
+  of a recording, a plain MP4 file can become unreadable.
+  Source: [OBS log analyzer](https://obsproject.com/analyzer)
+- **OBS is not running as administrator.** Windows. Shown as information only. Nothing is wrong
+  by itself.
+  Source: [OBS log analyzer](https://obsproject.com/analyzer)
+
+<p align="center"><img src="docs/screens/audio.png" width="360" alt="The Livecanary window showing that audio enhancements are on for two devices OBS uses, and that USB power saving is on"></p>
+
+On macOS, the only settings rule that applies today is the MP4 one. Incidents, changes and the
+audio-lag sign work on both systems.
+
+Left out on purpose: exclusive mode, exclusive-mode priority and the Windows Communications
+setting. No official Microsoft page was found that says where those settings can be read, and
+Livecanary does not read settings by an undocumented method.
 
 ## What it never does
 
-- It never changes a setting in OBS or on the PC. It shows you the steps and can open the right
-  settings screen; you make the change.
-- It never sends anything about your PC anywhere. This version makes no network connections.
-- It never reads your stream key. The file that holds it is never opened.
-- It never opens your capture devices or audio devices, so it cannot fight OBS for them.
-  For audio devices it reads the name and the stored settings only; no stream is opened.
-
-## Status: 0.1, an early build
-
-Read this before relying on it.
-
-- **Tested by automated checks only.** The parsers, rules, change detection and incident logic
-  have tests, and the real probe runs on GitHub's Windows and macOS machines on every change.
-  It has **not yet been tried on a real streaming PC with OBS and capture hardware.**
-- **The apps are not signed.** Windows shows a SmartScreen warning. The macOS build is ad-hoc
-  signed only and is not notarized, so macOS will refuse to open it without extra steps.
-- **How much load it adds has not been measured.** Device listing uses PowerShell on Windows and
-  `system_profiler` on macOS: every 15 seconds normally, every 30 seconds while live.
-- "Clear so far" means no sign of trouble was found. It is not a guarantee.
-
-Not in this version yet: connecting to OBS over WebSocket (needed for dropped-frame and network
-signs), silent-stream detection, downloading new rules, per-device power settings, automatic
-baselines.
+- **It never changes a setting** in OBS or on the PC. It shows the steps and can open the right
+  settings screen; you make the change. The only things it writes are its own files (settings,
+  baseline, timeline, `status.json`) and its own start-with-the-PC entry, which you can turn off
+  in Settings.
+- **It never connects to the network.** Nothing about your PC is sent anywhere. Fonts are inside
+  the app. There is no usage reporting and no update check.
+- **It never reads your stream key.** The OBS file that holds it (`service.json`) is never opened.
+- **It never opens your devices.** For capture and audio devices it reads names, driver
+  information and stored settings only. No video or audio stream is opened, so it cannot fight
+  OBS for a device.
+- **It shows nothing on screen while you are live**, unless you ask for alerts in Settings.
 
 ## Install
 
-Download the installer for your system from [Releases](https://github.com/kajisho5/livecanary/releases).
+Get the installer from the [Releases page](https://github.com/kajisho5/Livecanary/releases).
+The newest version is at the top. All versions so far are marked as pre-releases.
 
-## The probe, on its own
+- Windows (64-bit): `Livecanary_<version>_x64-setup.exe`
+- macOS (Apple silicon): `Livecanary_<version>_aarch64.dmg`
 
-The same read-only probe is available as a command. It prints what Livecanary can see as JSON,
-which is also handy when asking someone (or an AI agent) for help:
+**The apps are not signed.**
+
+- Windows: the installer has no code signature, so Windows shows a SmartScreen warning.
+- macOS: the build is ad-hoc signed only and is not notarized, so macOS will not open it straight
+  away. Apple describes how to
+  [open an app from an unknown developer](https://support.apple.com/guide/mac-help/mh40616/mac).
+  This has not been tried on a real Mac.
+
+There is no Intel Mac build and no Linux build.
+
+## Status
+
+**Version 0.4.0, an early build.** Read this before relying on it.
+
+Checked:
+
+- The core (parsers, rules, change detection, incident logic, status file) has automated tests.
+- On every change, the real probe runs on GitHub's Windows and macOS machines, and the built
+  app is started there to check that it runs and writes its files.
+- On GitHub's Windows machine, the USB setting was read through the real power API, and was
+  still read after it was hidden with `powercfg`.
+- Every screen was opened in a browser at the window's size, in English and Japanese, with
+  sample data.
+
+Not checked:
+
+- **A real streaming PC with OBS, capture hardware and audio hardware.** Livecanary has not been
+  tried on one yet.
+- **Reading audio enhancements from a real device.** GitHub's Windows machine has no sound
+  devices, so this has not been seen working.
+- A PC whose power plan really lacks the USB setting (only a made-up setting was tried).
+- The window and tray icons on a real Windows or Mac desktop.
+- How much load it adds. Livecanary looks every 5 seconds, lists devices every 15 seconds
+  (every 30 seconds while live) using PowerShell on Windows and `system_profiler` on macOS.
+
+Not in this version: compatibility rules for devices and drivers, connecting to OBS over
+WebSocket (needed for dropped-frame and network signs), silent-stream detection, getting new
+rules without a new version, per-device power settings, automatic baselines.
+
+**Clear is not a guarantee.** "Nothing to look at" means the rules Livecanary has found no sign
+of trouble on this PC. It does not mean the show is safe. Each version's details are in
+[`docs/release-notes/`](docs/release-notes).
+
+## The status file
+
+Livecanary writes its current result into `status.json` in its own data folder, so that another
+program on the same PC can read it. It holds the result as a whole (`clear`, `look`, `alert` or
+`unknown`) and the rules that found something. `unknown` means a rule could not be judged; it is
+never written as `clear`. The file holds no device details, no PC name and no user name, and it
+is not sent anywhere. See [`docs/status-file.md`](docs/status-file.md).
+
+## Adding a rule
+
+A rule is one JSON file in [`rules/`](rules). It is data only and cannot run anything.
+
+- It must name at least one source (`https://` address) and the date the source was last read.
+  The tests reject a rule without them.
+- Its wording goes only as far as the source does: "can cause", not "will cause".
+- A rule nobody has re-read for a year is marked as stale.
+
+The format is in [`rules/README.md`](rules/README.md).
+
+## Build it yourself
+
+You need Rust and Node.js 22. For the app itself you also need the
+[Tauri prerequisites](https://tauri.app/start/prerequisites/).
+
+```
+cargo test -p livecanary-core
+cargo clippy -p livecanary-core --all-targets -- -D warnings
+npm ci
+npm run build
+```
+
+These four work on Linux, macOS and Windows. The app is built on Windows or macOS:
+
+```
+npx tauri build
+```
+
+The read-only probe is also a command. It prints what Livecanary can see as JSON:
 
 ```
 cargo run -p livecanary-core --bin livecanary-probe -- --pretty
 ```
 
-## The status file
+`npm run dev` opens the window in a browser with made-up sample data, for working on the design
+(`?scene=check`, `clear`, `alert`, `waiting` or `audio`; add `&lang=ja` for Japanese).
 
-Livecanary writes its current result (`clear`, `look`, `alert` or `unknown`, and the rules that
-found something) into `status.json` in its own data folder, so that another program on the same
-PC, such as Livecarrier, can read it. It holds rule results only. Nothing is sent anywhere. See
-[`docs/status-file.md`](docs/status-file.md).
+The design is written down in [`docs/design.ja.md`](docs/design.ja.md) (Japanese) and
+[`DESIGN.md`](DESIGN.md) (Japanese).
 
-## Rules
+## The family
 
-Rules live in [`rules/`](rules) as plain JSON. A rule is data only and cannot run anything. Every
-rule must name its sources and the date they were last checked; a rule without a source is
-rejected by the tests. A rule that nobody has re-checked for a year is marked as stale and is
-never shown louder than a caution. See [`rules/README.md`](rules/README.md).
+Livecanary is one of three tools for the streaming PC. They share one look.
 
-## Build it yourself
-
-You need Rust, Node.js 22 and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
-
-```
-npm ci
-cargo test -p livecanary-core
-npx tauri build
-```
-
-`npm run dev` opens the window in a browser with made-up preview data, for working on the design.
+| Tool | What it is for | State |
+|---|---|---|
+| **Livecanary** | Reads the PC and OBS, and warns | Version 0.4.0, early build |
+| [Livecarrier](https://github.com/kajisho5/Livecarrier) | Sends a stream out, and nothing else | Design stage. Nothing to download yet |
+| [Livenest](https://github.com/kajisho5/Livenest) | Checks and sets up a PC for streaming, item by item | Design stage. Nothing to download yet |
 
 ## License
 
-MIT. Livecanary was written with the help of an AI coding assistant.
+[MIT](LICENSE). Livecanary was written with the help of an AI coding assistant.
