@@ -23,7 +23,7 @@
 - `src`：窓の中身（React）。`src/dev` は設計確認用の見本で、製品には入らない
 - `rules`：ルール（JSON）
 - `docs/design.ja.md`：設計書
-- `DESIGN.md`・`docs/design/screens/`：次の見た目の決まりと見本（3つのソフトで共通）。いま出ているアプリはまだ前の見た目で、イシュー #3 で作り直す
+- `DESIGN.md`・`docs/design/screens/`：見た目の決まりと、承認済みの見本（3つのソフトで共通）。画面はこれに従う
 - `assets/logo`：ロゴとアプリのアイコン
 
 ## 確かめ方

@@ -1,9 +1,13 @@
+<p align="center"><img src="../../assets/logo/logo-on-dark.png" alt="Livecanary" height="80"></p>
+
 # Livecanary
 
 **配信PCのための、読み取り専用の「カナリア」です。** トレイに常駐して OBS Studio とPCの状態を読み取り、
 トラブルになりやすい点を、起きる前に知らせます。
 
-緑：何も見つかっていません。黄：確認してほしい点があります。赤：今、問題が起きています。
+何も見つかっていないときは、画面に色を出しません（暗い地に白）。アンバーは確認してほしい点、赤は今起きている問題です。
+
+![Livecanary の画面の3つの状態](../screens/overview.png)
 
 > Livecanary は第三者が作ったツールです。OBS Project が作ったものではなく、公認も提携もありません。
 

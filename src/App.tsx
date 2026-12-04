@@ -47,14 +47,14 @@ export function App() {
   if (error) {
     return (
       <div className="flex min-h-full flex-col items-start gap-3 p-5">
-        <h1 className="m-0 text-lg font-bold">{t(lang, "failed")}</h1>
-        <p className="m-0 font-mono text-xs break-all text-ink-soft">{error}</p>
+        <h1 className="m-0 text-[22px] leading-tight font-semibold">{t(lang, "failed")}</h1>
+        <p className="m-0 text-[13px] break-all text-mute">{error}</p>
         <Button onClick={load}>{t(lang, "retry")}</Button>
       </div>
     );
   }
   if (!report || !settings) {
-    return <div className="p-5 font-mono text-xs text-ink-soft">{t(lang, "loading")}</div>;
+    return <div className="p-5 text-sm text-mute">{t(lang, "loading")}</div>;
   }
 
   const back = () => setView({ name: "checklist" });

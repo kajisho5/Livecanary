@@ -1,9 +1,13 @@
+<p align="center"><img src="assets/logo/logo-on-dark.png" alt="Livecanary" height="80"></p>
+
 # Livecanary
 
 **A read-only canary for your streaming PC.** It sits in the tray, looks at OBS Studio and the
 PC it runs on, and tells you about the things that tend to go wrong *before* they do.
 
-Green: nothing found. Yellow: something to check. Red: something has gone wrong right now.
+When nothing is found the window stays white on dark, with no colour. Amber marks something to check. Red marks something that has gone wrong right now.
+
+![Three states of the Livecanary window](docs/screens/overview.png)
 
 > Livecanary is a third-party tool. It is not made by, endorsed by or affiliated with the OBS
 > Project. "OBS" and "OBS Studio" are names of their software.

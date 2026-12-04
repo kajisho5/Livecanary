@@ -1,57 +1,41 @@
 import type { ReactNode } from "react";
 import type { View } from "../App";
 import { openSource, openTarget } from "../backend";
-import { headline, rowName, statusLabel, t } from "../i18n";
-import type { Finding, Lang, Report, Row, RowStatus, State } from "../types";
-import { Button, Footer, Kicker, Mark, TextLink } from "../ui";
+import { clock, headline, rowName, t } from "../i18n";
+import type { Finding, Lang, Report, Row } from "../types";
+import { Button, Chip, Footer, Hero, Station, TextLink, TopBar } from "../ui";
 
-const band: Record<State, string> = {
-  clear: "bg-clear text-ink",
-  check: "bg-check text-ink",
-  alert: "bg-alert text-paper",
-  waiting: "bg-quiet text-ink",
-};
-
-const openTint: Partial<Record<RowStatus, string>> = { check: "bg-check-tint", alert: "bg-alert-tint" };
-
-function RowLine({ index, row, lang }: { index: number; row: Row; lang: Lang }) {
-  const label =
-    row.id === "incidents" && row.status === "clear" ? (lang === "ja" ? "なし" : "NONE") : statusLabel[row.status][lang];
-  return (
-    <div className="flex items-center gap-3">
-      <div className="w-5 shrink-0 font-mono text-xs">{String(index + 1).padStart(2, "0")}</div>
-      <div className="flex min-w-0 grow flex-col gap-0.5">
-        <div className="text-base font-semibold">{rowName[row.id][lang]}</div>
-        {!openTint[row.status] && <div className="text-[13px] leading-snug text-ink-soft">{row.summary[lang]}</div>}
-      </div>
-      <div className={`font-mono text-xs whitespace-nowrap ${openTint[row.status] ? "font-bold" : ""}`}>{label}</div>
-      <Mark status={row.status} />
-    </div>
-  );
+/** What a stop says. A stop with something to look at says what it is, not the name of the row. */
+function titleOf(row: Row, lang: Lang): { title: string; sub?: string } {
+  const loud = row.findings.find((f) => f.level !== "info");
+  if (row.status === "clear" || row.status === "no_data") return { title: rowName[row.id][lang], sub: row.summary[lang] };
+  return { title: loud ? loud.title[lang] : row.summary[lang] };
 }
 
-function Opened({ title, body, children }: { title: string; body?: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-2 pl-8">
-      <div className="text-[17px] leading-snug font-bold">{title}</div>
-      {body && <div className="text-sm leading-relaxed text-ink-soft">{body}</div>}
-      <div className="flex flex-wrap items-center gap-2">{children}</div>
-    </div>
-  );
+function Buttons({ children }: { children: ReactNode }) {
+  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
 }
 
-function FindingBlock({ finding, lang, go }: { finding: Finding; lang: Lang; go: (v: View) => void }) {
+function Text({ children }: { children: ReactNode }) {
+  return <p className="m-0 text-sm leading-normal text-mute">{children}</p>;
+}
+
+function FindingBody({ finding, lang, go, withTitle }: { finding: Finding; lang: Lang; go: (v: View) => void; withTitle: boolean }) {
   const target = finding.open;
   return (
-    <Opened title={finding.title[lang]} body={finding.message[lang]}>
-      {finding.fix.length > 0 && <Button onClick={() => go({ name: "fix", finding })}>{t(lang, "howToFix")}</Button>}
-      {target && (
-        <Button variant="outline" onClick={() => void openTarget(target)}>
-          {t(lang, "openSettings")}
-        </Button>
-      )}
-      {finding.sources[0] && <TextLink onClick={() => void openSource(finding.sources[0])}>{t(lang, "source")}</TextLink>}
-    </Opened>
+    <>
+      {withTitle && <div className="text-[17px] leading-snug font-semibold">{finding.title[lang]}</div>}
+      <Text>{finding.message[lang]}</Text>
+      <Buttons>
+        {finding.fix.length > 0 && <Button onClick={() => go({ name: "fix", finding })}>{t(lang, "howToFix")}</Button>}
+        {target && (
+          <Button variant="outline" onClick={() => void openTarget(target)}>
+            {t(lang, "openSettings")}
+          </Button>
+        )}
+        {finding.fix.length === 0 && finding.sources[0] && <TextLink onClick={() => void openSource(finding.sources[0])}>{t(lang, "source")}</TextLink>}
+      </Buttons>
+    </>
   );
 }
 
@@ -59,45 +43,50 @@ function RowBody({ row, lang, go, onSaveBaseline }: { row: Row; lang: Lang; go: 
   const loud = row.findings.filter((f) => f.level !== "info");
   const quiet = row.findings.filter((f) => f.level === "info");
   const last = row.events[row.events.length - 1];
+  const tone = row.status === "alert" ? "red" : "amber";
   return (
     <>
-      {loud.map((f) => (
-        <FindingBlock key={f.rule_id} finding={f} lang={lang} go={go} />
+      {loud.map((f, i) => (
+        <FindingBody key={f.rule_id} finding={f} lang={lang} go={go} withTitle={i > 0} />
       ))}
       {row.id === "incidents" && row.status !== "clear" && (
-        <Opened title={row.summary[lang]} body={last?.clue?.[lang]}>
-          <Button onClick={() => go({ name: "timeline" })}>{t(lang, "seeTimeline")}</Button>
-        </Opened>
+        <>
+          {last?.device && (
+            <div className="flex items-center gap-2">
+              <Chip tone={tone}>{clock(last.at)}</Chip>
+              <div aria-hidden="true" className={`grow border-t-2 border-dashed ${tone === "red" ? "border-red" : "border-amber"}`} />
+              <Chip>{last.device}</Chip>
+            </div>
+          )}
+          {last?.clue && <Text>{last.clue[lang]}</Text>}
+          <Buttons>
+            <Button onClick={() => go({ name: "timeline" })}>{t(lang, "seeTimeline")}</Button>
+          </Buttons>
+        </>
       )}
       {row.id === "signs" && row.status === "check" && (
-        <Opened title={row.summary[lang]}>
+        <Buttons>
           <Button onClick={() => go({ name: "timeline" })}>{t(lang, "seeTimeline")}</Button>
-        </Opened>
+        </Buttons>
       )}
       {row.id === "changes" && row.changes.length > 0 && (
-        <div className="pl-8">
-          {row.status === "check" && <div className="mb-2 text-[17px] leading-snug font-bold">{row.summary[lang]}</div>}
+        <Buttons>
           <Button variant={row.status === "check" ? "solid" : "outline"} onClick={() => go({ name: "changes" })}>
             {t(lang, "seeChanges")}
           </Button>
-        </div>
+        </Buttons>
       )}
       {row.id === "changes" && row.status === "no_data" && (
-        <div className="pl-8">
+        <Buttons>
           <Button variant="outline" onClick={onSaveBaseline}>
             {t(lang, "saveBaseline")}
           </Button>
-        </div>
+        </Buttons>
       )}
       {quiet.map((f) => (
-        <button
-          key={f.rule_id}
-          type="button"
-          onClick={() => go({ name: "fix", finding: f })}
-          className="ml-8 min-h-11 text-left text-[13px] leading-snug text-ink-soft underline underline-offset-2"
-        >
+        <TextLink key={f.rule_id} onClick={() => go({ name: "fix", finding: f })}>
           {f.title[lang]}
-        </button>
+        </TextLink>
       ))}
     </>
   );
@@ -115,45 +104,31 @@ export function Checklist({
   onSaveBaseline: () => void;
 }) {
   const toCheck = report.rows.filter((r) => r.status === "check" || r.status === "alert").length;
-  const kicker = report.live
-    ? t(lang, "onAir")
-    : report.obs_running || report.obs_version
-      ? t(lang, "preflight")
-      : t(lang, "obsNotRunning");
-  const version = report.obs_version ? ` / OBS STUDIO ${report.obs_version}` : "";
   const used = report.devices.filter((d) => d.used_by_obs).map((d) => d.name);
-  const badge = report.state === "alert" ? "border-paper" : "border-ink";
-  const liveBadge = report.state === "alert" ? "bg-paper text-alert border-paper" : "bg-ink text-paper border-ink";
+  const liveText = report.live ? t(lang, "live") : report.obs_running ? t(lang, "notLive") : t(lang, "obsNotRunning");
+  const calm = report.state === "clear" || report.state === "waiting";
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className={`flex items-end justify-between gap-3 px-5 py-4 ${band[report.state]}`}>
-        <div className="flex flex-col gap-1">
-          <Kicker>
-            {kicker}
-            {version}
-          </Kicker>
-          <h1 className="m-0 text-[22px] leading-tight font-bold">{headline(lang, report.state, toCheck)}</h1>
+      <TopBar right={<div className={`text-sm whitespace-nowrap ${report.live ? "font-semibold text-red" : "text-mute"}`}>{liveText}</div>} />
+
+      <main className="flex grow flex-col gap-[22px] px-5 pt-2 pb-4">
+        <Hero tone={report.state === "alert" ? "red" : "ink"} sub={calm ? `${t(lang, "checkedAt")} ${clock(report.generated_at)}` : undefined}>
+          {headline(lang, report.state, toCheck)}
+        </Hero>
+
+        <div>
+          {report.rows.map((row, index) => {
+            const { title, sub } = titleOf(row, lang);
+            return (
+              <Station key={row.id} status={row.status} lang={lang} title={title} sub={sub} first={index === 0} last={index === report.rows.length - 1}>
+                <RowBody row={row} lang={lang} go={go} onSaveBaseline={onSaveBaseline} />
+              </Station>
+            );
+          })}
         </div>
-        {report.obs_running && (
-          <div className={`border-[1.5px] px-2 py-1 font-mono text-[11px] whitespace-nowrap ${report.live ? liveBadge : badge}`}>
-            {report.live ? t(lang, "live") : t(lang, "notLive")}
-          </div>
-        )}
-      </header>
 
-      <main className="flex grow flex-col">
-        {report.rows.map((row, index) => (
-          <section
-            key={row.id}
-            className={`flex flex-col gap-3 border-b-[1.5px] border-ink px-5 py-3 ${openTint[row.status] ?? ""}`}
-          >
-            <RowLine index={index} row={row} lang={lang} />
-            <RowBody row={row} lang={lang} go={go} onSaveBaseline={onSaveBaseline} />
-          </section>
-        ))}
-
-        <div className="flex grow flex-col gap-1 px-5 py-3 font-mono text-xs leading-relaxed text-ink-soft">
+        <div className="mt-auto flex flex-col gap-1 text-[13px] leading-normal text-mute">
           {used.length > 0 && (
             <div>
               {t(lang, "noRuleFor")}: {used.join(", ")}
@@ -164,7 +139,12 @@ export function Checklist({
               {report.unknown.length} {t(lang, "couldNotRead")}
             </div>
           )}
-          <nav className="mt-auto flex flex-wrap gap-x-2">
+          {report.rules_date && (
+            <div>
+              {t(lang, "rules")} {report.rules_date}
+            </div>
+          )}
+          <nav className="flex flex-wrap gap-x-5">
             <TextLink onClick={() => go({ name: "timeline" })}>{t(lang, "timeline")}</TextLink>
             <TextLink onClick={() => go({ name: "details" })}>{t(lang, "details")}</TextLink>
             <TextLink onClick={() => go({ name: "settings" })}>{t(lang, "settings")}</TextLink>
@@ -173,12 +153,8 @@ export function Checklist({
       </main>
 
       <Footer>
+        <span className="whitespace-nowrap">{report.obs_version ? `OBS Studio ${report.obs_version}` : ""}</span>
         <span>{t(lang, "notGuarantee")}</span>
-        {report.rules_date && (
-          <span className="whitespace-nowrap">
-            {t(lang, "rules")} {report.rules_date}
-          </span>
-        )}
       </Footer>
     </div>
   );
