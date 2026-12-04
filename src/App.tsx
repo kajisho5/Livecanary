@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getLoad, getReport, getSelf, getSettings, getUpdate, lookNow, onReport, onUpdate, reportFonts, saveBaseline, setSettings } from "./backend";
+import { getLoad, getReport, getSelf, getSettings, getUpdate, lookNow, onLookFailed, onReport, onUpdate, reportFonts, saveBaseline, setSettings } from "./backend";
 import { Checklist } from "./views/Checklist";
 import { ChangesView, DetailsView, FixView, SettingsView, TimelineView } from "./views/Pages";
 import { CrashView, SelfCheckView } from "./views/Own";
@@ -84,6 +84,8 @@ export function App() {
     loadLoad();
     loadUpdate();
     const stopUpdate = onUpdate(loadUpdate);
+    // No look has worked yet: ask again, so that the window says so instead of "Reading…".
+    const stopFailed = onLookFailed(load);
     // The self-check needs to know whether the built-in fonts arrived.
     void countFonts()
       .then(reportFonts)
@@ -99,6 +101,7 @@ export function App() {
     return () => {
       void stop.then((off) => off());
       void stopUpdate.then((off) => off());
+      void stopFailed.then((off) => off());
     };
   }, [load, loadOwn, loadLoad, loadUpdate]);
 
