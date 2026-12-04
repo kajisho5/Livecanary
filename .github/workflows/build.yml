@@ -155,6 +155,17 @@ jobs:
           fi
           kill "$pid"
           wait "$pid" 2>/dev/null || true
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # `kill` ends the process the shell started, but the window's own processes
+            # (WebView2) can live a little longer and hold the app's folder. Wait until all
+            # of them are gone, so that the next start does not find the folder in use.
+            taskkill //F //T //IM livecanary.exe > /dev/null 2>&1 || true
+            for i in $(seq 1 20); do
+              tasklist //FI "IMAGENAME eq livecanary.exe" | grep -qi livecanary.exe || break
+              sleep 1
+            done
+            sleep 5
+          fi
       - name: Damage one of its own files, start again, and check that it carries on
         shell: bash
         run: |
@@ -192,6 +203,17 @@ jobs:
           fi
           kill "$pid"
           wait "$pid" 2>/dev/null || true
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            # `kill` ends the process the shell started, but the window's own processes
+            # (WebView2) can live a little longer and hold the app's folder. Wait until all
+            # of them are gone, so that the next start does not find the folder in use.
+            taskkill //F //T //IM livecanary.exe > /dev/null 2>&1 || true
+            for i in $(seq 1 20); do
+              tasklist //FI "IMAGENAME eq livecanary.exe" | grep -qi livecanary.exe || break
+              sleep 1
+            done
+            sleep 5
+          fi
       - name: Say why a step failed
         if: failure()
         shell: bash
