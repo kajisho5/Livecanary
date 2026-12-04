@@ -1,58 +1,167 @@
-<p align="center"><img src="../../assets/logo/logo-on-dark.png" alt="Livecanary" height="80"></p>
+<p align="center"><img src="../../assets/logo/app-icon-256.png" width="128" alt="Livecanary のアプリアイコン"></p>
 
-# Livecanary
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../../assets/logo/logo-on-dark.svg">
+    <img src="../../assets/logo/logo-on-light.svg" height="48" alt="Livecanary">
+  </picture>
+</p>
 
-**配信PCのための、読み取り専用の「カナリア」です。** トレイに常駐して OBS Studio とPCの状態を読み取り、
-トラブルになりやすい点を、起きる前に知らせます。
+<p align="center"><b>配信PCのための、読み取り専用の「カナリア」です。</b><br>
+トレイに常駐して OBS Studio とPCを読み取り、トラブルになりやすい点を本番の前に知らせます。<br>
+設定は変えません。通信もしません。配信キーも読みません。</p>
 
-何も見つかっていないときは、画面に色を出しません（暗い地に白）。アンバーは確認してほしい点、赤は今起きている問題です。
+<p align="center">
+  <a href="https://github.com/kajisho5/Livecanary/releases"><b>ダウンロード</b></a> ·
+  <a href="#何を見ているか">何を見ているか</a> ·
+  <a href="#絶対にしないこと">絶対にしないこと</a> ·
+  <a href="../../README.md">English</a>
+</p>
 
-![Livecanary の画面の3つの状態](../screens/overview.png)
+<p align="center">
+  <a href="https://github.com/kajisho5/Livecanary/releases"><img alt="最新のリリース" src="https://img.shields.io/github/v/release/kajisho5/Livecanary?include_prereleases&label=release"></a>
+  <a href="https://github.com/kajisho5/Livecanary/actions/workflows/build.yml"><img alt="自動の検査" src="https://github.com/kajisho5/Livecanary/actions/workflows/build.yml/badge.svg"></a>
+  <a href="../../LICENSE"><img alt="ライセンス：MIT" src="https://img.shields.io/github/license/kajisho5/Livecanary"></a>
+</p>
 
-> Livecanary は第三者が作ったツールです。OBS Project が作ったものではなく、公認も提携もありません。
+![Livecanary の画面の3つの状態：見てほしい点が2つ、見てほしい点はありません、今、問題が起きています](../screens/overview-ja.png)
+
+何も見つかっていないときは、画面に色を出しません。アンバーは本番の前に確認してほしい点、赤は今起きている問題を表します。画像の機材名は架空のものです。
+
+> Livecanary は第三者が作ったツールです。OBS Project が作ったものではなく、公認も提携もありません。「OBS」と「OBS Studio」は、OBS Project のソフトの名前です。
 
 ## できること
 
-最初に下調べ（probe）をして、OBSとPCの事実を集めます。事実は1つずつ「確認できた（どう確かめたか）」か
-「分からなかった」のどちらかです。推測では埋めません。判断はすべてこの事実の上に載ります。
+Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実を集め、1つずつ「確認できた（どう確かめたか）」か「分からなかった」に分けます。推測では埋めません。必要な事実が読めなかったルールは働きません。そのとき画面には「読み取れませんでした」と出し、「問題なし」とは出しません。
 
-| | 見るもの | このバージョンでは |
+画面は上から順に読む5行の点検表です。
+
+| 行 | 確かめること | バージョン 0.4.0 で分かること |
 |---|---|---|
-| 01 機材とドライバー | OBSのバージョンと機材の既知の問題 | 行はありますが、相性ルールがまだ無いので常に「情報なし」です。ルールなしに「問題なし」とは出しません |
-| 02 設定 | 本番に向かないPCとOBSの設定 | USBの省電力（Windows。電源オプションに設定が表示されないPCも含む）、OBSが使う再生機材のオーディオ拡張機能（Windows）、ふつうのMP4での録画、OBSが管理者として動いていない |
-| 03 予兆 | じわじわ悪くなっているもの | OBSのログから読む「音声の遅れ」だけ |
-| 04 異常 | 機材が切れた、配信中にOBSが止まった | 対応。どちらが先に崩れたかの手がかりつき |
-| 05 前回との違い | 保存した基準（前日のリハなど）との違い | OBSのバージョン・プラグイン・設定、機材、ドライバー、OS、機材ごとのオーディオ拡張機能（Windows） |
+| 機材とドライバー | OBSのバージョンと機材の組み合わせに、既知の問題があるか | まだ何も分かりません。相性のルールが無いため、この行はいつも「当てはまるルールがまだありません」と出します。ルールなしに「問題なし」とは出しません |
+| 設定 | 本番に向かないPCやOBSの設定があるか | 下の表の4つの点検 |
+| 予兆 | じわじわ悪くなっているものがあるか | OBSのログから読む「音声の遅れ」だけです |
+| 今日の異常 | 何かが切れたか | 機材が見えなくなった、配信中にOBSが止まった。どちらが先に崩れたかの手がかりも出します |
+| 前回との違い | 保存した基準（前日のリハーサルなど）から何が変わったか | OBSのバージョン、プラグイン、録画の形式、出力モード、自動再接続の設定。機材とドライバー。OSのバージョン。USBの省電力。スリープまでの時間。機材ごとのオーディオ拡張機能（Windows） |
 
-配信中は画面に何も出しません。トレイのアイコンだけが変わります（設定で、異常だけ画面に出すこともできます）。
+配信中は画面に何も出しません。トレイのアイコンだけが変わります（設定で、配信中も異常を画面に出すようにできます）。起きたことの記録はこのPCの中に30日間残ります。画面は日本語と英語です。
+
+## 何を見ているか
+
+ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.4.0 のルールは次の表で全部です。
+
+| 点検 | OS | 伝えること | 根拠 |
+|---|---|---|---|
+| USBの省電力（セレクティブ サスペンド）が有効 | Windows | 使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます | [Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend) |
+| 同じ点検（電源オプションにこの設定が表示されないPC） | Windows | 設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します | [Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy) |
+| OBSが使う再生機材で、オーディオ拡張機能が有効 | Windows | オーディオ拡張機能は、機材によっては音のひずみや雑音の原因になることがあります。当てはまる機材の名前と、Microsoftの手順を見せます。オフにしても、音の問題が直るとは限りません | [Microsoft](https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa) |
+| 録画がふつうのMP4で保存される | Windows、macOS | 録画の途中でOBSやPCが止まると、ふつうのMP4は開けなくなることがあります | [OBSのログ解析ツール](https://obsproject.com/analyzer) |
+| OBSが管理者として動いていない | Windows | 情報として出すだけです。これだけで問題があるわけではありません | [OBSのログ解析ツール](https://obsproject.com/analyzer) |
+
+<p align="center"><img src="../screens/audio-ja.png" width="360" alt="Livecanary の画面。OBSが使う2つの機材でオーディオ拡張機能が有効なことと、USBの省電力が有効なことを出している"></p>
+
+macOSでいま当てはまる設定のルールはMP4の1つだけです。異常、前回との違い、音声の遅れの予兆はどちらのOSでも働きます。
+
+わざと入れていないもの：排他モード、排他モードの優先、Windowsの「通信」の設定。これらの設定をどこから読めるかを書いたMicrosoftの公式ページが、見つかりませんでした。Livecanary は文書に無い方法では設定を読みません。
 
 ## 絶対にしないこと
 
-- OBSやPCの設定を変えません。直し方を見せ、設定画面を開くところまでです
-- PCの情報をどこにも送りません。このバージョンは通信をしません
-- 配信キーを読みません。配信キーが入っているファイルは開きません
-- キャプチャー機器や音声機器を開きません。OBSと機材を取り合いません。音声機器は、名前と保存されている設定だけを読みます
-
-## 今の状態：0.1（試作）
-
-使う前に読んでください。
-
-- 自動テストでしか確かめていません。実際の配信PC・OBS・キャプチャー機器ではまだ試していません
-- アプリに署名がありません。Windowsでは警告画面が出ます。Macは簡易署名だけで、そのままでは開けません
-- 負荷を計測していません。機材の一覧は通常15秒ごと、配信中は30秒ごとに読みます
-- 「今のところ問題なし」は、兆候が見つからなかったという意味です。安全の保証ではありません
-
-まだ入っていないもの：OBSへのWebSocket接続（コマ落ちや回線の予兆に必要）、無音の検知、
-新しいルールの受け取り、機材ごとの省電力設定、基準の自動保存。
+- **設定を変えません。** OBSの設定もPCの設定も変えません。直し方を見せ、設定画面を開くところまでです。変えるのは利用者です。書き込むのは、自分のファイル（設定、基準、記録、`status.json`）と、PCの起動時に自動で始めるための登録だけです。この登録は設定でオフにできます
+- **通信しません。** PCの情報をどこにも送りません。書体はアプリの中に入っています。利用状況の送信も、更新の確認もしません
+- **配信キーを読みません。** 配信キーが入っているOBSのファイル（`service.json`）は開きません
+- **機材を開きません。** キャプチャー機器と音声機器から読むのは、名前、ドライバーの情報、保存されている設定だけです。映像も音声も開かないので、OBSと機材を取り合いません
+- **配信中は画面に何も出しません。** 設定で選んだときだけ、異常を出します
 
 ## 入れ方
 
-[Releases](https://github.com/kajisho5/livecanary/releases) からお使いのOS用のインストーラーを落とします。
+[リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。いままでのバージョンはどれも「プレリリース」の扱いです。
+
+| OS | ファイル |
+|---|---|
+| Windows（64ビット） | `Livecanary_<バージョン>_x64-setup.exe` |
+| macOS（Appleシリコン） | `Livecanary_<バージョン>_aarch64.dmg` |
+
+**アプリに署名がありません。**
+
+- Windows：インストーラーにコード署名が無いので、WindowsがSmartScreenの警告を出します
+- macOS：簡易の署名（ad-hoc）だけで、Appleの公証を受けていません。そのため、そのままでは開けません。Appleが[開発元が不明なアプリを開く方法](https://support.apple.com/guide/mac-help/mh40616/mac)を案内しています。実際のMacではまだ試していません
+
+IntelのMac用とLinux用はありません。
+
+## いまの状態
+
+**バージョン 0.4.0、試作の段階です。** 頼りにする前に読んでください。
+
+確かめたこと
+
+- 中核（読み取り、ルール、違いの検出、異常の判断、結果のファイル）には自動テストがあります
+- 変更のたびに、GitHubのWindowsとmacOSのマシンで、実際の下調べを動かしています。組み立てたアプリもそこで起動し、動くことと、自分のファイルを書くことを確かめています
+- GitHubのWindowsのマシンで、USBの設定を実際の電源のAPIで読みました。`powercfg` でその設定を隠したあとも、読めました
+- すべての画面を、サンプルのデータを使って、ブラウザーでアプリの窓の大きさで開きました。日本語と英語の両方です
+
+未確認のこと
+
+- **実際の配信PC（OBS、キャプチャー機器、音の機材）。** まだ試していません
+- **実際の機材からのオーディオ拡張機能の読み取り。** GitHubのWindowsのマシンには音の機材が無いため、動くところをまだ見ていません
+- 電源プランにUSBの設定が本当に無いPC（作りものの設定でしか試していません）
+- 実際のWindowsやMacのデスクトップでの、窓とトレイのアイコン
+- かかる負荷。Livecanary は5秒ごとに見ます。機材の一覧は15秒ごと（配信中は30秒ごと）に読みます。一覧を読むのに、WindowsではPowerShellを、macOSでは `system_profiler` を使います
+
+このバージョンに無いもの：機材とドライバーの相性のルール、OBSへのWebSocket接続（コマ落ちや回線の予兆に必要）、無音の検知、新しいバージョンを入れずに新しいルールを受け取ること、機材ごとの省電力の設定、基準の自動保存。
+
+**「問題なし」は保証ではありません。** 「見てほしい点はありません」は、Livecanary が持っているルールでは、このPCに兆候が見つからなかったという意味です。本番が安全だという意味ではありません。バージョンごとの詳しい内容は [`docs/release-notes/`](../release-notes)（英語）にあります。
 
 ## 結果のファイル
 
-いまの結果を、自分のフォルダの `status.json` に書きます。同じPCのほかのソフト（Livecarrier など）が読めます。書くのは全体の段階（`clear`・`look`・`alert`・`unknown`）と、当てはまったルールだけです。機材の情報、PCの名前、ユーザー名は書きません。どこにも送りません。形は [`docs/status-file.md`](../status-file.md)（英語）にあります。
+Livecanary はいまの結果を自分のデータのフォルダの `status.json` に書きます。同じPCのほかのソフトが読めます。書くのは、全体の段階（`clear`・`look`・`alert`・`unknown`）と、当てはまったルールです。`unknown` は、判断できなかったルールがあるという意味です。`clear` とは書きません。機材の情報、PCの名前、ユーザー名は書きません。どこにも送りません。形は [`docs/status-file.md`](../status-file.md)（英語）にあります。
 
-## 設計書
+## ルールの足し方
 
-[docs/design.ja.md](../design.ja.md)
+ルールは [`rules/`](../../rules) に置く1つのJSONファイルです。データだけで、何かを実行することはできません。
+
+- 根拠のURL（`https://`）を1つ以上と、根拠を最後に読んだ日が必要です。無いルールは、テストが通しません
+- 文言は、根拠が言っている範囲までです。「〜になる」ではなく「〜になることがある」と書きます
+- 1年のあいだ誰も読み直していないルールには、「古い」という印が付きます
+
+書き方は [`rules/README.md`](../../rules/README.md)（英語）にあります。
+
+## 自分で組み立てる
+
+Rust と Node.js 22 が必要です。アプリ本体を組み立てるには、[Tauriに必要なもの](https://tauri.app/start/prerequisites/)も入れます。
+
+```
+cargo test -p livecanary-core
+cargo clippy -p livecanary-core --all-targets -- -D warnings
+npm ci
+npm run build
+```
+
+この4つは Linux、macOS、Windowsで動きます。アプリ本体はWindowsかmacOSで組み立てます。
+
+```
+npx tauri build
+```
+
+読み取り専用の下調べはコマンドとしても使えます。Livecanary に見えているものを、JSONで出します。
+
+```
+cargo run -p livecanary-core --bin livecanary-probe -- --pretty
+```
+
+`npm run dev` は、架空のサンプルのデータを使って、画面をブラウザーで開きます。デザインの作業に使います（`?scene=check`・`clear`・`alert`・`waiting`・`audio`。日本語にするには `&lang=ja` を足します）。
+
+設計は [`docs/design.ja.md`](../design.ja.md) に、見た目の決まりは [`DESIGN.md`](../../DESIGN.md) にあります。
+
+## 仲間のソフト
+
+Livecanary は配信PCのための3つのソフトの1つです。3つは同じ見た目です。
+
+| ソフト | 役目 | 状態 |
+|---|---|---|
+| **Livecanary** | PCとOBSを読み取って知らせる | バージョン 0.4.0、試作の段階 |
+| [Livecarrier](https://github.com/kajisho5/Livecarrier) | 配信の送出だけをする | 設計の段階。まだ配っていません |
+| [Livenest](https://github.com/kajisho5/Livenest) | 配信用のPCの設定を、項目ごとに確かめて整える | 設計の段階。まだ配っていません |
+
+## ライセンス
+
+[MIT](../../LICENSE)。Livecanary はAIのコーディング支援を使って書きました。
