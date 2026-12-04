@@ -147,8 +147,8 @@ your line can carry. Livecanary does not judge these numbers as high or low.
 Get the installer from the [Releases page](https://github.com/kajisho5/Livecanary/releases).
 The newest version is at the top. A new version is first published as a pre-release and becomes
 the latest release 3 days later. Livecanary tells you only about the latest release. Installing a
-new version over the old one keeps your settings, baseline and timeline (checked with the real
-installers on GitHub's Windows and macOS machines).
+new version over the old one leaves Livecanary's own folder as it is, with your settings, baseline
+and timeline (checked with the real installers on GitHub's Windows and macOS machines).
 
 - Windows (64-bit): `Livecanary_<version>_x64-setup.exe`
 - macOS (Apple silicon): `Livecanary_<version>_aarch64.dmg`

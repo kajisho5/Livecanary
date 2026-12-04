@@ -80,7 +80,7 @@ macOSでいま当てはまる設定のルールはMP4の1つだけです。異�
 
 ## 入れ方
 
-[リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。新しいバージョンはまず「プレリリース」として出し、3日後に「最新」にします。Livecanary が知らせるのは「最新」だけです。古いバージョンの上から入れても、設定、基準、記録は残ります（GitHubのWindowsとmacOSのマシンで、実際のインストーラーで確かめました）。
+[リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。新しいバージョンはまず「プレリリース」として出し、3日後に「最新」にします。Livecanary が知らせるのは「最新」だけです。古いバージョンの上から入れても、Livecanary のフォルダの中身（設定、基準、記録）はそのまま残ります（GitHubのWindowsとmacOSのマシンで、実際のインストーラーで確かめました）。
 
 - Windows（64ビット）：`Livecanary_<バージョン>_x64-setup.exe`
 - macOS（Appleシリコン）：`Livecanary_<バージョン>_aarch64.dmg`
