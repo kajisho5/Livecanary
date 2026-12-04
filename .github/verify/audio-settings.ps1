@@ -170,7 +170,7 @@ function Close-Sound($window) {
 # Opens the Advanced tab of one endpoint's Properties and returns the windows and check boxes.
 function Open-Advanced([int]$tab, [int]$index) {
   $sound = Open-Sound $tab
-  $items = Find-All $sound $CT::ListItem
+  $items = Find-All $sound 'ListItem'
   if ($items.Count -le $index) { Shot "no-endpoint-tab$tab"; Close-Sound $sound; return $null }
   $item = $items[$index]
   $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
@@ -245,7 +245,7 @@ Say "=== communications tab: what the dialog shows"
 $sound = Open-Sound 3
 Dump-Tree $sound
 Shot 'communications-as-found'
-$radios = Find-All $sound $CT::RadioButton
+$radios = Find-All $sound 'RadioButton'
 foreach ($r in $radios) {
   Say ("  '{0}' selected={1}" -f $r.Current.Name, $r.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected)
 }
@@ -255,7 +255,7 @@ foreach ($choice in 'Do nothing', 'Mute all other sounds', 'Reduce the volume of
   Say "=== communications tab: choose '$choice'"
   $before = Snapshot-All
   $sound = Open-Sound 3
-  $radio = Find-One $sound $CT::RadioButton "$choice*"
+  $radio = Find-One $sound 'RadioButton' "$choice*"
   $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
   Start-Sleep -Milliseconds 500
   Say "  selected in the dialog: $($radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected)"
