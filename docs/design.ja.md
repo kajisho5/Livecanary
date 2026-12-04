@@ -540,7 +540,7 @@ livecanary/
 
 **`README.md`（英語）の「What it never does」**
 
-いまの2つ目「It never sends anything about your PC anywhere. This version makes no network connections.」を、次の2つに置き換える。
+「通信しない」と書いている2か所を直す。冒頭の1文（「never connects to the network」）と、しないことの一覧の「It never connects to the network.」の項目。一覧の項目は、次の2つに置き換える（README は 2026-12-04 に書き直されたので、文は取り込むときの中身に合わせる）。
 
 ```
 - It never sends anything about your PC anywhere. The only thing it uses the network for is
@@ -556,7 +556,7 @@ livecanary/
   GitHub can see those. The previous version is kept on your PC so that you can go back.
 ```
 
-「Not in this version yet」から、入った機能を消す。「Status」に次を足す。
+「Not in this version」から、入った機能を消す。「Status」に次を足す。
 
 ```
 - **Going back after a bad update is automatic only if the new version gets as far as starting.**
@@ -566,7 +566,7 @@ livecanary/
 
 **`docs/ja/README.md` の「絶対にしないこと」**
 
-いまの2つ目「PCの情報をどこにも送りません。このバージョンは通信をしません」を、次の2つに置き換える。
+英語と同じ2か所を直す。冒頭の「通信もしません」と、一覧の「通信しません。」の項目。一覧の項目は、次の2つに置き換える。
 
 ```
 - PCの情報をどこにも送りません。通信するのは、新しいバージョンがあるかを確かめるときだけです。多くても1日1回、
