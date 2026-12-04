@@ -363,10 +363,13 @@ foreach ($flow in @(@{ tab = 0; name = 'playback' }, @{ tab = 1; name = 'recordi
   Close-Advanced $ui $PSBTN_OK
   Diff-Snapshot $before (Snapshot-All) "$($flow.name): OK without a change" | Out-Null
 
-  Flip $flow.tab 'allow' 0 "$($flow.name)-allow-cleared"
-  Flip $flow.tab 'allow' 1 "$($flow.name)-allow-checked"
+  # Priority first, while exclusive control is still allowed: clearing 'Allow' also clears
+  # 'Priority' in the dialog, so priority on its own can only be seen before that.
   Flip $flow.tab 'priority' 0 "$($flow.name)-priority-cleared"
   Flip $flow.tab 'priority' 1 "$($flow.name)-priority-checked"
+  Flip $flow.tab 'allow' 0 "$($flow.name)-allow-cleared"
+  Flip $flow.tab 'allow' 1 "$($flow.name)-allow-checked"
+  Flip $flow.tab 'priority' 1 "$($flow.name)-priority-checked-again"
   Show-Endpoints
 }
 
@@ -398,7 +401,7 @@ foreach ($choice in $Choices) {
   Close-Window $sound $PSBTN_OK
   $changes = Diff-Snapshot $before (Snapshot-All) $label
   $sound = Open-Sound 3
-  $shown = ($Choices | Select-Object -ExpandProperty text -Unique | Where-Object { [Win]::Checked((Find-Control $sound 'Button' "$_*")) -eq 1 }) -join ', '
+  $shown = ($Choices | ForEach-Object { $_.text } | Select-Object -Unique | Where-Object { [Win]::Checked((Find-Control $sound 'Button' "$_*")) -eq 1 }) -join ', '
   Say "  opened again, chosen: $shown"
   Close-Window $sound $PSBTN_CANCEL
   $script:found[$label] = @{ changes = $changes; shown = $shown }
