@@ -965,3 +965,93 @@ livecanary/
 - 確認・受け取り・入れ替えの処理と、その画面（U01〜U08、U11 の「更新」）
 - 前のバージョンの控えと、戻す処理の実行（中核の決まりは書いたが、インストーラーを動かす部分は書いていない）
 - 約束の文の書き換え（上が動くようになる変更と同時にする）
+
+
+## 21. PCの数字のグラフ（イシュー #2。案。承認待ち 2026-12-04）
+
+### 21.1 決まっていること（2026-12-04 の承認）
+
+- 回線は「測る」のではなく「読む」。速度テストのような試しの通信は流さない。OS が持っている「送った量」「受け取った量」の数字を読むだけ
+- CPU、GPU、メモリの使用率も、OS の数字を読むだけ
+- ふだんは細い線だけ。色は付けない
+- 配信中は画面に何も出さない決まりは変えない（読むのは続ける）
+- 「高い」「落ちた」の線引きは、根拠がなければしない。グラフを見せるだけにする
+
+### 21.2 何を見せるか
+
+| 数字 | 中身 | 注意して書くこと |
+|---|---|---|
+| 上り | このPC全体が、いま1秒あたりに送っている量（Mbps） | 回線の上限ではない。OBS だけの量でもない |
+| 下り | このPC全体が、いま1秒あたりに受け取っている量（Mbps） | 同上 |
+| CPU | PC全体の使用率（%） | |
+| GPU | PC全体の使用率（%） | 読めないPCでは「分かりません」 |
+| メモリ | PC全体の使用率（%） | |
+
+- 5秒ごとに読む（いまの点検の間隔と同じ）。上りと下りは、前の回との差を時間で割る
+- 直近30分（361点）を、アプリのメモリーにだけ持つ。ファイルには書かない。アプリを終えると消える
+- 上りと下りは、実際の機材のネットワークだけを足す（ループバック、VPN などの仮想のものは数えない。同じ通信を2回数えないため）
+- 目盛りは、%は 0〜100。Mbps は、表示している30分のいちばん高い値が入るきりのよい数（例：10、20、50）
+- 「分かりません」は、点線（`DESIGN.md` の「まだ／分からない」と同じ）と文字で出す。0 として描かない
+
+### 21.3 読み方（公式の説明で確かめたこと。2026-12-04）
+
+**Windows**
+
+| 数字 | 読み方 | 根拠 |
+|---|---|---|
+| 上り・下り | `GetIfTable2` の `MIB_IF_ROW2` の `OutOctets`・`InOctets`（64ビット）。管理者の権限は要らない | https://learn.microsoft.com/windows/win32/api/netioapi/nf-netioapi-getiftable2 、 https://learn.microsoft.com/windows/win32/api/netioapi/ns-netioapi-mib_if_row2 |
+| CPU | `GetSystemTimes` の差から出す（カーネルの時間にはアイドルが含まれる、と公式にある） | https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes |
+| メモリ | `GlobalMemoryStatusEx` の `dwMemoryLoad`（「使っている物理メモリのおおよその割合」） | https://learn.microsoft.com/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex |
+| GPU | パフォーマンスカウンターの「GPU Engine」の「Utilization Percentage」。タスクマネージャーは、いちばん忙しいエンジンの値を GPU 全体の値として出している、と Microsoft の DirectX のブログに書いてある。WDDM 2.0 以上のドライバーが要る | https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/ 。**カウンターそのものの説明のページは見つけられていない** |
+
+- CPU は、64個より多いプロセッサーがあるPCでは、呼んだスレッドのプロセッサーグループの分だけになる（公式の注記）。その場合は画面に書く
+
+**macOS**
+
+Apple の開発者向けの説明には、この層の関数のページが無い。Apple の技術サポートの人は「低い層の関数の説明は、ヘッダーとカーネルのソースにあるものがいちばんよい」と書いている（https://developer.apple.com/forums/thread/723334 ）。
+
+| 数字 | 読み方 | 根拠 |
+|---|---|---|
+| 上り・下り | `getifaddrs` の `AF_LINK` の `if_data`（`ifi_obytes`・`ifi_ibytes`） | man ページ https://developer.apple.com/library/archive/documentation/System/Conceptual/ManPages_iPhoneOS/man3/getifaddrs.3.html 、型の説明 https://developer.apple.com/forums/thread/750928 |
+| CPU | `host_statistics` の `HOST_CPU_LOAD_INFO`（状態ごとの時間）の差 | https://opensource.apple.com/source/xnu/xnu-792/osfmk/man/host_statistics.html 、 https://opensource.apple.com/source/xnu/xnu-6153.41.3/osfmk/mach/host_info.h.auto.html |
+| メモリ | `host_statistics64` の `HOST_VM_INFO64` | 同上（ヘッダー） |
+| GPU | 公開された読み方が見つからない | — |
+
+- `ifi_obytes` は32ビットで、4GBで0に戻る（https://developer.apple.com/forums/thread/108206 ）。5秒ごとに読むので、1回の間に1回戻るまでは差を正しく出せる（5秒で4GB＝約6.8Gbps まで）
+- macOS 11・12 で受け取った量が2倍に出た、という報告がある（https://developer.apple.com/forums/thread/712340 。Apple の説明ではない）。GitHub の Mac で、決まった量を流して確かめてから入れる
+- メモリの「使用率」の出し方（どのページを「使っている」と数えるか）は、Apple の説明に無い。下の「決めてほしいこと」の3
+
+### 21.4 画面（3案）
+
+見本：`docs/design/proposals/graphs/`。英語は `a-list.png` の形、日本語は `-ja` が付く。数字、時刻、機材の名前はすべて架空。開き方：`npm run dev` のあと `http://localhost:1420/src/dev/graphs/index.html?plan=a&screen=list&lang=ja&scene=clear`（`plan=a|b|c`、`screen=list|detail`、GPU が読めないときは `&gpu=unknown`）。
+
+| 案 | 点検の画面 | 詳しい画面 | よい点 | 弱い点 |
+|---|---|---|---|---|
+| A 点検の線に添える | 「予兆」の下に、5つの数字の細い線（直近10分）と、いまの値 | 「PCの様子」：数字ごとに1枚のグラフ、時刻の軸は共通。記録の出来事（機材が切れた）を縦の点線で重ねる | 開いてすぐ全部の数字が見える。グラフが1枚ずつで読みやすい | 点検の画面が少し長くなる |
+| B 記録に重ねる | 「予兆」の下に、いまの上りと CPU を1行だけ | 「記録」の上に5本の細い線を並べ、下に出来事の一覧 | 点検の画面がほとんど変わらない。出来事と数字を同じ画面で見られる | 記録は30日、グラフは30分で、長さが合わない。線が細く、値が読みにくい |
+| C 時間を縦に流す | 「予兆」の下に、上りの線だけ（30分） | 時間が上から下へ流れる縦のグラフを4本（上りと CPU、GPU、メモリ）。点検の線と同じ向き | 見た目が「上から順に確かめる線」に合う | 慣れない向きで読みにくい。下りが入らない。横幅が狭い |
+
+**おすすめは A。** 点検の画面だけで5つの数字が見え、詳しい画面はグラフが1枚ずつで迷わない。色は使っていない（`DESIGN.md` の「正常なときは色を出さない」）。新しい色、新しい印、箱は足していない。
+
+確かめたこと：12枚（3案×2画面×英語と日本語）と、GPU が読めないときの4枚を実際に開いて撮影し、横へのはみ出しが無いことを機械で確かめた。画像を目で見て、文字の重なりと余白を確かめた。撮影は Chrome（実際のアプリの窓ではない）。
+
+### 21.5 つくり（承認のあと）
+
+- `crates/core`：数字を差から速さにする計算、0に戻ったときの扱い、30分の入れ物。OSに依らずテストできる
+- `crates/core/src/osprobe`：Windows と macOS の読み取り（読むだけ）
+- `src-tauri`：いまの5秒ごとの点検で読み、窓に渡す
+- `src`：案に合わせた部品
+- 負荷：GitHub の Windows と Mac で、Livecanary 自身の CPU 時間を10分はかって PR に書く
+- 画面の文は、実装のときに yomiyasu の手順で見直す
+
+### 21.6 決めてほしいこと
+
+1. 画面は A、B、C のどれにするか（おすすめは A）
+2. Windows の GPU：Microsoft のブログで説明されているカウンター（「GPU Engine」）を使ってよいか。カウンターそのものの説明のページは見つけられていない。使わないなら、Windows でも GPU は「分かりません」
+3. Mac の GPU とメモリ：Apple の説明に読み方が無い。GPU は「分かりません」にする。メモリは、ヘッダーにある数（使っている、固定、圧縮のページ）から出し「おおよそ」と書くか、出さずに「分かりません」にするか
+
+### 21.7 未確認
+
+- 実際の配信PCでの数字（GitHub のマシンだけで確かめる予定）
+- macOS で上り・下りが2倍に出る報告が、いまの macOS でも起きるか
+- GPU が2つあるPC（内蔵と外付け）で、どちらの値になるか
