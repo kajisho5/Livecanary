@@ -17,7 +17,9 @@ fn obs_is_running() -> Result<bool, String> {
 }
 
 /// Reads OBS's own files in `dir` into the sheet.
-pub fn probe_obs_files(sheet: &mut FactSheet, dir: &Path, obs_running: bool) -> Option<ObsLog> {
+/// `obs_running` is `None` when the OBS process could not be looked for. Then whether a stream
+/// or a recording is going on is not known either, whatever the log says.
+pub fn probe_obs_files(sheet: &mut FactSheet, dir: &Path, obs_running: Option<bool>) -> Option<ObsLog> {
     let how_log = "read from the newest OBS log file";
     let log = obsconfig::latest_log(dir).and_then(|path| {
         let bytes = std::fs::read(&path).ok()?;
@@ -36,8 +38,17 @@ pub fn probe_obs_files(sheet: &mut FactSheet, dir: &Path, obs_running: bool) -> 
                 None => sheet.unknown("obs.running_as_admin", "the OBS log does not say (only Windows logs do)"),
             }
             sheet.confirm("obs.plugins", Value::from(log.modules.clone()), how_log);
-            sheet.confirm("obs.streaming", obs_running && log.streaming, "stream start and stop lines in the OBS log");
-            sheet.confirm("obs.recording", obs_running && log.recording, "recording start and stop lines in the OBS log");
+            match obs_running {
+                Some(running) => {
+                    sheet.confirm("obs.streaming", running && log.streaming, "stream start and stop lines in the OBS log");
+                    sheet.confirm("obs.recording", running && log.recording, "recording start and stop lines in the OBS log");
+                }
+                None => {
+                    for key in ["obs.streaming", "obs.recording"] {
+                        sheet.unknown(key, "whether OBS is running could not be read");
+                    }
+                }
+            }
             sheet.confirm("obs.audio_lag_restarts", log.audio_lag_restarts, how_log);
             // OBS writes the dropped frames line when a stream output stops, and only if it dropped
             // some. A log in which no stream ended has none to report.
@@ -102,8 +113,11 @@ pub enum Depth {
 }
 
 fn carry_over(sheet: &mut FactSheet, previous: &FactSheet, depth: Depth) {
+    // System facts read on a full look only (Windows Update, power, the route to the internet)
+    // are kept until the next full look, so a lighter look does not lose what it did not read.
     for (key, fact) in &previous.facts {
-        if (key.starts_with("os.") || key.starts_with("power.")) && !sheet.facts.contains_key(key) {
+        let system = key.starts_with("os.") || key.starts_with("power.") || key.starts_with("network.");
+        if system && !sheet.facts.contains_key(key) {
             sheet.facts.insert(key.clone(), fact.clone());
         }
     }
@@ -137,11 +151,11 @@ pub fn take_with(now: DateTime<Local>, depth: Depth, previous: Option<&FactSheet
     let running = match obs_is_running() {
         Ok(running) => {
             sheet.confirm("obs.running", running, "looked for the OBS process");
-            running
+            Some(running)
         }
         Err(why) => {
             sheet.unknown("obs.running", &why);
-            false
+            None
         }
     };
 

@@ -135,7 +135,7 @@ pub fn parse(text: &str) -> ObsLog {
             push_unique(&mut log.audio_devices, &c[1]);
             continue;
         }
-        if let Some(c) = re(&COREAUDIO, r"^coreaudio: [Dd]evice '(.+?)' initialized").captures(trimmed) {
+        if let Some(c) = re(&COREAUDIO, r"^coreaudio: [Dd]evice '(.+?)' (?:\[\d+ Hz\] )?initialized").captures(trimmed) {
             push_unique(&mut log.audio_devices, &c[1]);
             continue;
         }

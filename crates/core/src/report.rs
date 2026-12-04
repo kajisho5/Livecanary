@@ -101,9 +101,22 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
 
     // 02 Settings
     let settings: Vec<Finding> = findings.iter().filter(|f| f.pillar == Pillar::Settings).cloned().collect();
+    // A rule that could not be judged is not a rule that found nothing: then the row is not "clear".
+    let undecided = rules::undecided(rules, sheet);
+    let pillar_undecided = |pillar: Pillar| {
+        rules.iter().filter(|r| r.pillar == pillar && undecided.contains(&r.id)).count()
+    };
+    let settings_undecided = pillar_undecided(Pillar::Settings);
     let (status, summary) = match settings.iter().map(|f| f.level).max() {
         Some(Level::Critical) => (RowStatus::Alert, settings[0].title.clone()),
         Some(Level::Warn) => (RowStatus::Check, settings[0].title.clone()),
+        _ if settings_undecided > 0 => (
+            RowStatus::NoData,
+            Text::new(
+                format!("{settings_undecided} of the {applicable} rules that apply here could not be judged: what they need could not be read"),
+                format!("このPCに当てはまるルール {applicable} 件のうち {settings_undecided} 件は、必要なことを読み取れず、判断できませんでした"),
+            ),
+        ),
         _ => (
             RowStatus::Clear,
             Text::new(
@@ -130,6 +143,15 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
         (RowStatus::Check, first.title.clone())
     } else if !has_log {
         (RowStatus::NoData, Text::new("No OBS log to read yet", "読めるOBSのログがまだありません"))
+    } else if pillar_undecided(Pillar::Signs) > 0 {
+        let n = pillar_undecided(Pillar::Signs);
+        (
+            RowStatus::NoData,
+            Text::new(
+                format!("No audio lag in the OBS log. {n} early sign rule(s) could not be judged: what they need could not be read"),
+                format!("OBSのログに音声の遅れはありません。予兆のルール {n} 件は必要なことを読み取れず、判断できませんでした"),
+            ),
+        )
     } else if stream_ended {
         (RowStatus::Clear, Text::new("No audio lag or dropped frames in the OBS log", "OBSのログに、音声の遅れも落ちたフレームもありません"))
     } else {
@@ -168,7 +190,18 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
         None => (RowStatus::NoData, Text::new("No baseline saved yet", "比べる基準がまだ保存されていません"), vec![]),
         Some(base) => {
             let changes = snapshot::diff(base, sheet);
-            if changes.is_empty() {
+            // What the baseline has but this look could not read was not compared: never "same".
+            let unread = snapshot::not_compared(base, sheet);
+            if unread > 0 && !changes.iter().any(|c| c.level >= Level::Warn) {
+                (
+                    RowStatus::NoData,
+                    Text::new(
+                        format!("{unread} thing(s) in your baseline could not be read now, so they were not compared"),
+                        format!("基準にあるもののうち {unread} 件は今回読み取れなかったので比べていません"),
+                    ),
+                    changes,
+                )
+            } else if changes.is_empty() {
                 (RowStatus::Clear, Text::new("Same as your saved baseline", "保存した基準から変わっていません"), changes)
             } else if changes.iter().any(|c| c.level >= Level::Warn) {
                 (

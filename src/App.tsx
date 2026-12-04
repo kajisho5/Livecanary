@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getLoad, getReport, getSelf, getSettings, getUpdate, lookNow, onReport, onUpdate, reportFonts, saveBaseline, setSettings } from "./backend";
 import { Checklist } from "./views/Checklist";
 import { ChangesView, DetailsView, FixView, SettingsView, TimelineView } from "./views/Pages";
@@ -40,7 +40,12 @@ export function App() {
   const [pcLoad, setPcLoad] = useState<LoadView | null>(null);
   const [update, setUpdate] = useState<UpdateView | null>(null);
   const [view, setView] = useState<View>({ name: "checklist" });
+  // The first read failed: nothing to show yet.
   const [error, setError] = useState<string | null>(null);
+  // Saving the baseline or the settings failed: what was read is still there to go back to.
+  const [notSaved, setNotSaved] = useState<string | null>(null);
+  const failed = useRef(false);
+  failed.current = error !== null;
 
   const load = useCallback(() => {
     setError(null);
@@ -50,7 +55,10 @@ export function App() {
         if (s.language_chosen) return setSettingsState(s);
         // First run: start in the system's language. It can be changed in Settings.
         const language = navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
-        return setSettings({ ...s, language, language_chosen: true }).then(setSettingsState);
+        return setSettings({ ...s, language, language_chosen: true }).then(setSettingsState, () => {
+          // Not saved (the self-check says why): use it for now, and choose again next time.
+          setSettingsState({ ...s, language });
+        });
       })
       .catch((e: unknown) => setError(String(e)));
   }, []);
@@ -81,6 +89,8 @@ export function App() {
       .then(loadOwn, loadOwn);
     const stop = onReport((next) => {
       setReport(next);
+      // Reports keep coming every few seconds: if the first read failed, each one is a chance to try again.
+      if (failed.current) load();
       loadOwn();
       loadLoad();
       loadUpdate();
@@ -105,6 +115,15 @@ export function App() {
       </div>
     );
   }
+  if (notSaved) {
+    return (
+      <div className="flex min-h-full flex-col items-start gap-3 p-5">
+        <h1 className="m-0 text-[22px] leading-tight font-semibold">{t(lang, "notSaved")}</h1>
+        <p className="m-0 text-[13px] break-all text-mute">{notSaved}</p>
+        <Button onClick={() => setNotSaved(null)}>{t(lang, "back")}</Button>
+      </div>
+    );
+  }
   if (!report || !settings) {
     return <div className="p-5 text-sm text-mute">{t(lang, "loading")}</div>;
   }
@@ -116,12 +135,12 @@ export function App() {
   const keepBaseline = () =>
     saveBaseline()
       .then(setReport)
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setNotSaved(String(e)));
   const change = (next: Settings) =>
     setSettings(next)
       .then(setSettingsState)
       .then(loadUpdate)
-      .catch((e: unknown) => setError(String(e)));
+      .catch((e: unknown) => setNotSaved(String(e)));
   const askNow = () => {
     lookNow().then(setUpdate, loadUpdate);
   };

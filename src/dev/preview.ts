@@ -82,6 +82,7 @@ const dropped: TimelineEvent = {
 };
 
 const events: TimelineEvent[] = [
+  { at: "2026-12-03T22:10:00+09:00", kind: "obs_stopped", level: "info", text: { en: "OBS closed", ja: "OBSが終了しました" } },
   { at: "2026-12-04T13:05:00+09:00", kind: "obs_started", level: "info", text: { en: "OBS started", ja: "OBSが起動しました" } },
   { at: "2026-12-04T13:20:00+09:00", kind: "stream_started", level: "info", text: { en: "Stream started", ja: "配信が始まりました" } },
   dropped,

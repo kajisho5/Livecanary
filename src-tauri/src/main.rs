@@ -247,7 +247,10 @@ fn tick(app: &AppHandle) {
         let before = inner.report.as_ref().map(|r| rank(r.state)).unwrap_or(0);
         let worse = rank(report.state) > before;
         // While a stream is live nothing may appear on screen, unless the user asked for alerts.
-        let may_show = !report.live || (report.state == State::Alert && inner.settings.show_alerts_while_live);
+        // A stream that could not be read might be live: the window only comes up when it is
+        // known that nothing is live.
+        let not_live = sheet.get_bool("obs.running") == Some(false) || sheet.get_bool("obs.streaming") == Some(false);
+        let may_show = not_live || (report.state == State::Alert && inner.settings.show_alerts_while_live);
         inner.on_air = update::on_air(&sheet);
         inner.sheet = Some(sheet);
         inner.report = Some(report.clone());

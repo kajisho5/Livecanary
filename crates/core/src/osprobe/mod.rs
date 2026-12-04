@@ -8,22 +8,56 @@ pub mod windows;
 #[cfg(windows)]
 pub mod winapi;
 
+/// The longest a command may take. A command that hangs (a broken WMI store, a busy Windows
+/// Update service, a stuck system_profiler) is stopped, and what it would have read is unknown,
+/// so one stuck program never stops Livecanary from looking again.
+const COMMAND_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// Runs a command and returns its standard output as text. Never used with anything that writes.
 #[allow(dead_code)]
 pub(crate) fn run(program: &str, args: &[&str]) -> Result<String, String> {
+    run_within(program, args, COMMAND_LIMIT)
+}
+
+pub(crate) fn run_within(program: &str, args: &[&str], limit: std::time::Duration) -> Result<String, String> {
+    use std::io::Read;
+    use std::process::Stdio;
     let mut cmd = std::process::Command::new(program);
-    cmd.args(args);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         // CREATE_NO_WINDOW: no console window flashes on a streaming PC.
         cmd.creation_flags(0x0800_0000);
     }
-    let out = cmd.output().map_err(|e| format!("could not run {program}: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("{program} exited with {}", out.status));
+    let mut child = cmd.spawn().map_err(|e| format!("could not run {program}: {e}"))?;
+    // Read the output on its own thread, so a full pipe never holds the command up.
+    let mut stdout = child.stdout.take().ok_or_else(|| format!("could not read the output of {program}"))?;
+    let reader = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        stdout.read_to_end(&mut bytes).map(|_| bytes)
+    });
+    let started = std::time::Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < limit => std::thread::sleep(std::time::Duration::from_millis(50)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("{program} did not finish within {} seconds and was stopped", limit.as_secs()));
+            }
+            Err(e) => return Err(format!("could not wait for {program}: {e}")),
+        }
+    };
+    let bytes = reader
+        .join()
+        .map_err(|_| format!("could not read the output of {program}"))?
+        .map_err(|e| format!("could not read the output of {program}: {e}"))?;
+    if !status.success() {
+        return Err(format!("{program} exited with {status}"));
     }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 pub fn os_name() -> &'static str {
@@ -55,5 +89,27 @@ pub fn probe(sheet: &mut FactSheet, full: bool) {
             status: crate::facts::Status::Unknown,
             how: "device listing is only implemented for Windows and macOS".to_string(),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run_within;
+    use std::time::Duration;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_command_that_hangs_is_stopped() {
+        let started = std::time::Instant::now();
+        let result = run_within("sleep", &["30"], Duration::from_millis(300));
+        assert!(result.unwrap_err().contains("did not finish"));
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_and_failure_are_reported() {
+        assert_eq!(run_within("echo", &["Orbit Cam S"], Duration::from_secs(10)).unwrap(), "Orbit Cam S\n");
+        assert!(run_within("false", &[], Duration::from_secs(10)).unwrap_err().contains("exited with"));
     }
 }
