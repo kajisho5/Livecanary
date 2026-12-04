@@ -155,17 +155,6 @@ jobs:
           fi
           kill "$pid"
           wait "$pid" 2>/dev/null || true
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            # `kill` ends the process the shell started, but the window's own processes
-            # (WebView2) can live a little longer and hold the app's folder. Wait until all
-            # of them are gone, so that the next start does not find the folder in use.
-            taskkill //F //T //IM livecanary.exe > /dev/null 2>&1 || true
-            for i in $(seq 1 20); do
-              tasklist //FI "IMAGENAME eq livecanary.exe" | grep -qi livecanary.exe || break
-              sleep 1
-            done
-            sleep 5
-          fi
       - name: Damage one of its own files, start again, and check that it carries on
         shell: bash
         run: |
@@ -183,13 +172,30 @@ jobs:
           before=$(grep written_at "$data/status.json")
           sleep 2
           printf '{"format": 1, "data": {"langu' > "$data/settings.json"
+          # What is still running from the first start, and what holds the window's folder.
+          # Printed so that a failed start can be explained from the log.
+          show() {
+            [ "$RUNNER_OS" = "Windows" ] || return 0
+            echo "--- $1"
+            tasklist //FO CSV //NH | grep -i "livecanary\|msedgewebview2" || echo "(no Livecanary or WebView2 process)"
+            ls -la "$LOCALAPPDATA/com.seventhwell.livecanary/EBWebView" 2>&1 | head -12
+          }
+          show "after the first start was ended"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            waited=0
+            while tasklist //FO CSV //NH | grep -qi "livecanary\|msedgewebview2" && [ "$waited" -lt 90 ]; do
+              sleep 1; waited=$((waited + 1))
+            done
+            echo "waited ${waited}s for the first start's processes to end"
+            show "before the second start"
+          fi
           "$app" &
           pid=$!
           for i in $(seq 1 30); do
             [ -f "$data/settings.json.damaged" ] && { [ -f "$data/settings.json" ] || [ -f "$data/settings.json.good" ]; } && break
             sleep 2
           done
-          kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+          kill -0 "$pid" || { show "after the second start exited"; echo "the app exited on its own"; exit 1; }
           ls -la "$data"
           test -f "$data/settings.json.damaged" || { echo "the damaged file was not kept"; kill "$pid"; exit 1; }
           grep -q '"langu$' "$data/settings.json.damaged" || { echo "the damaged file was changed"; kill "$pid"; exit 1; }
@@ -203,17 +209,6 @@ jobs:
           fi
           kill "$pid"
           wait "$pid" 2>/dev/null || true
-          if [ "$RUNNER_OS" = "Windows" ]; then
-            # `kill` ends the process the shell started, but the window's own processes
-            # (WebView2) can live a little longer and hold the app's folder. Wait until all
-            # of them are gone, so that the next start does not find the folder in use.
-            taskkill //F //T //IM livecanary.exe > /dev/null 2>&1 || true
-            for i in $(seq 1 20); do
-              tasklist //FI "IMAGENAME eq livecanary.exe" | grep -qi livecanary.exe || break
-              sleep 1
-            done
-            sleep 5
-          fi
       - name: Say why a step failed
         if: failure()
         shell: bash
