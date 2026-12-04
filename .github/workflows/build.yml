@@ -209,6 +209,13 @@ jobs:
           fi
           kill "$pid"
           wait "$pid" 2>/dev/null || true
+      - name: Say what was running between the two starts
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          test -f step.log || exit 0
+          text=$(grep -i "^--- \|^waited \|msedgewebview2\|livecanary.exe\|no Livecanary\|lockfile\|No such file" step.log | head -n 40 | awk 'BEGIN { ORS = "%0A" } { gsub(/%/, "%25"); print }')
+          echo "::notice title=Between the two starts::$text"
       - name: Say why a step failed
         if: failure()
         shell: bash
