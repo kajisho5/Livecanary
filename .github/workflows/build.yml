@@ -310,9 +310,67 @@ jobs:
           path: ${{ matrix.path }}
           if-no-files-found: error
 
+  mac-signed:
+    name: Sign and notarize the macOS app
+    # Signed with the Developer ID certificate and notarized by Apple, with kajisho5/runway's shared
+    # workflow. Apple's keys are this repository's secrets, copied there by runway. A pull request
+    # from a fork gets no secrets, so it skips this.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    uses: kajisho5/runway/.github/workflows/mac-notarize.yml@main
+    with:
+      name: Livecanary
+      build: npm ci && npx tauri build --bundles app
+      products: target/release/bundle/macos/Livecanary.app
+      app_link: true
+    secrets: inherit
+
+  mac-check:
+    name: Check the signed macOS app as a downloaded one
+    needs: mac-signed
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Livecanary-notarized
+          path: signed
+      - name: Check the signature, the notarization, and that the app starts
+        shell: bash
+        run: |
+          set -euxo pipefail
+          dmg=$(ls signed/*.dmg)
+          # Mark it as downloaded by a browser, so that the checks below see what a person's Mac sees.
+          xattr -w com.apple.quarantine "0081;$(printf %x "$(date +%s)");Safari;" "$dmg"
+          xcrun stapler validate "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg"
+          hdiutil attach "$dmg" -nobrowse -readonly -mountpoint "$PWD/mnt"
+          test -L "$PWD/mnt/Applications"
+          ditto "$PWD/mnt/Livecanary.app" /Applications/Livecanary.app
+          hdiutil detach "$PWD/mnt"
+          app=/Applications/Livecanary.app
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=4 "$app" 2>&1 | tee sign.txt
+          grep -q '^Authority=Developer ID Application' sign.txt
+          grep -q 'runtime' sign.txt
+          spctl -a -t exec -vv "$app" 2>&1 | tee gatekeeper.txt
+          grep -q 'source=Notarized Developer ID' gatekeeper.txt
+          # The window must still work with the hardened runtime: on first run it saves the
+          # language it picked.
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          data="$HOME/Library/Application Support/com.seventhwell.livecanary"
+          "$app/Contents/MacOS/$exe" &
+          pid=$!
+          for i in $(seq 1 30); do
+            [ -f "$data/settings.json" ] && break
+            sleep 2
+          done
+          kill -0 "$pid" || { echo "the signed app exited on its own"; exit 1; }
+          grep -q '"language_chosen": true' "$data/settings.json" || { echo "the window never reached the app"; kill "$pid"; exit 1; }
+          kill "$pid"
+          echo "the signed and notarized app starts, and its window works"
+
   release:
     name: Release when the version is new
-    needs: [core, probe, app]
+    needs: [core, probe, app, mac-check]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -329,11 +387,17 @@ jobs:
           else
             echo "new=true" >> "$GITHUB_OUTPUT"
           fi
+      # The Windows installer, and the signed and notarized Mac app (not the unsigned one).
       - uses: actions/download-artifact@v8
         if: steps.version.outputs.new == 'true'
         with:
+          name: livecanary-windows
           path: artifacts
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        if: steps.version.outputs.new == 'true'
+        with:
+          name: Livecanary-notarized
+          path: signed
       - name: Publish
         if: steps.version.outputs.new == 'true'
         env:
@@ -342,6 +406,9 @@ jobs:
         run: |
           notes="docs/release-notes/$VERSION.md"
           test -f "$notes" || { echo "write $notes before releasing $VERSION" && exit 1; }
+          # The name Livecanary looks for when it tells about a new version (crates/core/src/release.rs).
+          mv signed/*.dmg "artifacts/Livecanary_${VERSION}_aarch64.dmg"
+          ls -la artifacts
           # Every version is published as a pre-release first. Livecanary does not tell anyone
           # about a pre-release; the promote workflow makes it the latest release 3 days later.
           gh release create "v$VERSION" artifacts/* --title "Livecanary $VERSION" --notes-file "$notes" --prerelease
