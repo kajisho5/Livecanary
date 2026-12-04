@@ -121,8 +121,10 @@ const base: Report = {
   generated_at: "2026-12-04T12:00:00+09:00",
   os: "windows",
   obs_running: true,
+  obs_running_known: true,
   obs_version: "33.0.1",
   live: false,
+  live_known: true,
   recording: false,
   rows: [
     row("compat", "no_data", "No rule covers these devices yet", "この機材に当てはまるルールはまだありません"),

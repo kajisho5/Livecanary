@@ -206,7 +206,8 @@ export function SettingsView({
 }: {
   lang: Lang;
   settings: Settings;
-  crashRecords: number;
+  /** undefined when it could not be read: then no number is shown. */
+  crashRecords: number | undefined;
   update: UpdateView | null;
   onLookNow: () => void;
   go: (v: View) => void;
@@ -270,7 +271,7 @@ export function SettingsView({
       <div className="flex flex-col">
         <TextLink onClick={() => go({ name: "crash" })}>
           {t(lang, "crashLink")}
-          {lang === "ja" ? `（${crashRecords}件）` : ` (${crashRecords})`}
+          {crashRecords !== undefined && (lang === "ja" ? `（${crashRecords}件）` : ` (${crashRecords})`)}
         </TextLink>
         <TextLink onClick={() => go({ name: "selfcheck" })}>{t(lang, "selfLink")}</TextLink>
       </div>

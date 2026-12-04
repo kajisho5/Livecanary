@@ -164,7 +164,14 @@ export function Checklist({
 }) {
   const toCheck = report.rows.filter((r) => r.status === "check" || r.status === "alert").length + notices.length;
   const used = report.devices.filter((d) => d.used_by_obs);
-  const liveText = report.live ? t(lang, "live") : report.obs_running ? t(lang, "notLive") : t(lang, "obsNotRunning");
+  // What could not be read is said so, not shown as "not live" or "not running".
+  const liveText = report.live
+    ? t(lang, "live")
+    : !report.obs_running_known || (report.obs_running && !report.live_known)
+      ? t(lang, "liveNotKnown")
+      : report.obs_running
+        ? t(lang, "notLive")
+        : t(lang, "obsNotRunning");
   // Livecanary's own trouble asks for a look, but it is never a problem with the stream.
   const state = notices.length > 0 && report.state !== "alert" ? "check" : report.state;
   const calm = state === "clear" || state === "waiting";

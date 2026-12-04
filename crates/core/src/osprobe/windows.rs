@@ -227,8 +227,9 @@ const CLASSES: &[&str] = &["Camera", "Image", "MEDIA", "AudioEndpoint", "Display
 /// Parses `Get-PnpDevice ... | ConvertTo-Json` output.
 pub fn parse_pnp_devices(json: &str) -> Result<Vec<Device>, String> {
     let json = json.trim().trim_start_matches('\u{feff}');
+    // A PC always has a display and a network adapter: no output means the list was not read.
     if json.is_empty() {
-        return Ok(Vec::new());
+        return Err("PowerShell listed no devices at all".to_string());
     }
     let value: Value = serde_json::from_str(json).map_err(|e| format!("device list was not valid JSON: {e}"))?;
     let mut devices = Vec::new();

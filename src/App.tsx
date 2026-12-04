@@ -163,7 +163,7 @@ export function App() {
         <SettingsView
           lang={lang}
           settings={settings}
-          crashRecords={own?.crash_records ?? 0}
+          crashRecords={own?.crash_records}
           update={update}
           onLookNow={askNow}
           go={setView}

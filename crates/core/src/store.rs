@@ -56,6 +56,9 @@ enum ReadError {
     Missing,
     Newer(u32),
     Bad(String),
+    /// The file is there but could not be opened now (locked by another program, no permission).
+    /// It may be fine, so it is never set aside or written over for this.
+    Unopened(String),
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
@@ -111,7 +114,7 @@ fn read_one<T: DeserializeOwned>(path: &Path, format: u32) -> Result<T, ReadErro
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(ReadError::Missing),
-        Err(e) => return Err(ReadError::Bad(format!("could not be opened: {e}"))),
+        Err(e) => return Err(ReadError::Unopened(format!("could not be opened: {e}"))),
     };
     let (found, data) = open_envelope(&text).map_err(|e| ReadError::Bad(format!("is not valid: {e}")))?;
     if found > format {
@@ -132,6 +135,16 @@ pub fn load<T: DeserializeOwned>(path: &Path, format: u32) -> Loaded<T> {
         Err(ReadError::Missing) => return Loaded { value: None, state: FileState::Missing },
         Err(ReadError::Bad(why)) => (why, None),
         Err(ReadError::Newer(found)) => (String::new(), Some(found)),
+        Err(ReadError::Unopened(why)) => {
+            // Left where it is: the copy is used for now, and the file is read again next start.
+            let copy = copy_path(path);
+            let from_copy = read_one::<T>(&copy, format).ok();
+            let state = match from_copy {
+                Some(_) => FileState::UsedCopy { why, copy_saved_at: saved_at(&copy) },
+                None => FileState::Damaged { why },
+            };
+            return Loaded { value: from_copy, state };
+        }
     };
 
     // Move the unreadable file out of the way, under a name that says what it is. If it cannot
@@ -185,6 +198,7 @@ pub fn save<T: Serialize + DeserializeOwned>(path: &Path, format: u32, value: &T
         Err(ReadError::Bad(_)) => {
             std::fs::rename(path, unused(damaged_path(path))).map_err(|e| format!("{name} is damaged and could not be set aside: {e}"))?;
         }
+        Err(ReadError::Unopened(why)) => return Err(format!("{name} {why}, so it was not replaced")),
     }
     let text = serde_json::to_string_pretty(&EnvelopeOut { format, data: value }).map_err(|e| format!("could not put {name} into words: {e}"))?;
     write_whole(path, text.as_bytes())
@@ -279,6 +293,22 @@ mod tests {
         save(&path, 1, &thing(2)).unwrap();
         assert_eq!(load::<Thing>(&copy_path(&path), 1).value, Some(thing(1)));
         assert_eq!(load::<Thing>(&path, 1).value, Some(thing(2)));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_opened_now_is_left_where_it_is() {
+        // A folder in the file's place cannot be opened as a file, like a file another program holds.
+        let dir = TestDir::new("unopened");
+        let path = dir.0.join("thing.json");
+        save(&path, 1, &thing(1)).unwrap();
+        save(&path, 1, &thing(2)).unwrap();
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        let loaded = load::<Thing>(&path, 1);
+        assert_eq!(loaded.value, Some(thing(1)), "the copy is used for now");
+        assert!(matches!(loaded.state, FileState::UsedCopy { .. }));
+        assert!(path.is_dir() && !damaged_path(&path).exists(), "nothing was set aside");
+        assert!(save(&path, 1, &thing(3)).is_err(), "and it is not written over");
     }
 
     #[test]

@@ -11,14 +11,15 @@ fn a_part_that_stops_leaves_a_record_and_the_rest_carries_on() {
 
     crash::record_panics(dir.clone(), "0.0.0-test", Some(home.to_string_lossy().into_owned()));
 
-    // A look that stops part-way, three times, as the app's loop would see it.
+    // A look that stops part-way, three times, as the app's loop would see it: twice the same
+    // way, then another way.
     let mut failures = 0;
-    for _ in 0..3 {
+    for file in ["obs.log", "obs.log", "basic.ini"] {
         let home = home.clone();
         let outcome = std::thread::spawn(move || {
             crash::set_stage(Stage::Reading);
             std::panic::catch_unwind(move || {
-                panic!("could not read {}", home.join("obs.log").display());
+                panic!("could not read {}", home.join(file).display());
             })
             .is_err()
         })
@@ -31,7 +32,7 @@ fn a_part_that_stops_leaves_a_record_and_the_rest_carries_on() {
 
     let list = crash::list(&dir);
     assert_eq!(list.unreadable, 0);
-    assert_eq!(list.records.len(), 3, "one record per stop");
+    assert_eq!(list.records.len(), 2, "the same stop again within 10 minutes is not written again");
     let record = &list.records[0];
     assert_eq!(record.stage, Stage::Reading);
     assert_eq!(record.app_version, "0.0.0-test");
