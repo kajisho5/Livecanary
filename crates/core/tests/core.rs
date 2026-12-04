@@ -897,6 +897,10 @@ fn judged_sheet() -> FactSheet {
     sheet.confirm("audio.exclusive_priority_in_use", "off", "test");
     sheet.confirm("audio.exclusive_allowed_in_use", "off", "test");
     sheet.confirm("os.communications_ducking", "off", "test");
+    sheet.confirm("obs.stream_dropped_frames", false, "test");
+    sheet.confirm("network.default_route_wifi", false, "test");
+    sheet.confirm("os.update_restart_pending", false, "test");
+    sheet.confirm("os.unclean_restarts_7d", false, "test");
     sheet
 }
 
@@ -964,6 +968,7 @@ fn the_status_level_is_unknown_when_a_rule_could_not_be_judged() {
     // A rule for another system, or one a confirmed fact already rules out, is not "unknown".
     let mut mac = FactSheet::new("macos", "2026-12-04T12:00:00+09:00");
     mac.confirm("obs.recording_format", "mkv", "test");
+    mac.confirm("obs.stream_dropped_frames", false, "test");
     assert_eq!(status_for(&mac, &[]).level, StatusLevel::Clear);
 }
 
@@ -1025,4 +1030,146 @@ fn the_status_file_is_replaced_whole_and_a_failed_write_stops_nothing() {
     assert!(log.note(statusfile::write(&dir, &second), noon()).is_none());
     assert!(log.failing().is_none());
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- Dropped frames, the route to the internet, restarts ---------------------------------------
+
+#[test]
+fn dropped_frames_are_read_from_the_last_stream_that_stopped() {
+    // The lines as libobs/obs-output.c writes them. OBS writes the dropped frames line only when
+    // it dropped some.
+    let log = obslog::parse(
+        "12:00:00.000: Output 'adv_stream': stopping\n\
+         12:00:00.000: Output 'adv_stream': Total frames output: 9880 (10000 attempted)\n\
+         12:00:00.000: Output 'adv_stream': Number of dropped frames due to insufficient bandwidth/connection stalls: 120 (1.2%)\n\
+         12:05:00.000: Output 'adv_file_output': stopping\n",
+    );
+    let stop = log.last_stream_stop.expect("a stream stopped");
+    assert_eq!((stop.output.as_str(), stop.dropped_frames, stop.dropped_percent), ("adv_stream", 120, 1.2));
+
+    // A later stream that dropped nothing is the one that counts.
+    let log = obslog::parse(
+        "12:00:00.000: Output 'simple_stream': stopping\n\
+         12:00:00.000: Output 'simple_stream': Number of dropped frames due to insufficient bandwidth/connection stalls: 7 (0.1%)\n\
+         13:00:00.000: Output 'simple_stream': stopping\n\
+         13:00:00.000: Output 'simple_stream': Total frames output: 5000\n",
+    );
+    assert_eq!(log.last_stream_stop.unwrap().dropped_frames, 0);
+
+    // A recording is not a stream.
+    let log = obslog::parse("12:00:00.000: Output 'simple_file_output': stopping\n");
+    assert_eq!(log.last_stream_stop, None);
+}
+
+#[test]
+fn dropped_frames_show_in_the_early_signs_row() {
+    let all = rules::bundled();
+    let mut sheet = judged_sheet();
+    sheet.confirm("obs.log_file", "2026-12-04 12-00-00.txt", "test");
+    sheet.confirm("obs.audio_lag_restarts", 0, "test");
+    sheet.confirm("obs.stream_ended", true, "test");
+    sheet.confirm("obs.stream_dropped_frames", true, "test");
+    sheet.confirm("obs.stream_dropped_frames_text", json!(["120 (1.2%)"]), "test");
+    let report = report::build(&sheet, &all, None, &[], noon());
+    let signs = report.rows.iter().find(|r| r.id == "signs").unwrap();
+    assert_eq!(signs.status, RowStatus::Check);
+    assert_eq!(signs.findings[0].rule_id, "obs-stream-dropped-frames");
+    assert_eq!(signs.findings[0].names, ["120 (1.2%)"]);
+    assert_eq!(signs.summary.en, "OBS dropped frames in the last stream");
+
+    // Nothing dropped: clear, and the summary says what was looked at.
+    sheet.confirm("obs.stream_dropped_frames", false, "test");
+    let report = report::build(&sheet, &all, None, &[], noon());
+    let signs = report.rows.iter().find(|r| r.id == "signs").unwrap();
+    assert_eq!(signs.status, RowStatus::Clear);
+    assert_eq!(signs.summary.en, "No audio lag or dropped frames in the OBS log");
+
+    // The settings row counts the settings rules only.
+    let settings = report.rows.iter().find(|r| r.id == "settings").unwrap();
+    let count = all.iter().filter(|r| r.pillar == rules::Pillar::Settings && r.os != "macos").count();
+    assert_eq!(settings.summary.en, format!("Nothing found by the {count} rules that apply here"));
+}
+
+fn pc_state(json: Value) -> FactSheet {
+    let mut sheet = FactSheet::new("windows", "2026-12-04T12:00:00+09:00");
+    windows::pc_state_facts(&mut sheet, Ok(json.to_string()));
+    sheet
+}
+
+#[test]
+fn the_preferred_route_decides_wifi_and_a_tie_is_not_guessed() {
+    let wired = json!({"adapter": "Ethernet", "medium": 14, "up": true});
+    let wifi = json!({"adapter": "Wi-Fi", "medium": 9, "up": true});
+    let with = |route: &Value, metric: i64| {
+        let mut r = route.clone();
+        r["metric"] = json!(metric);
+        r
+    };
+    let base = json!({"reboot": false, "unclean": []});
+
+    // Wired has the lower metric: not Wi-Fi.
+    let mut answer = base.clone();
+    answer["routes"] = json!([with(&wired, 25), with(&wifi, 55)]);
+    let sheet = pc_state(answer);
+    assert_eq!(sheet.get_bool("network.default_route_wifi"), Some(false));
+
+    // Only Wi-Fi: named.
+    let mut answer = base.clone();
+    answer["routes"] = json!(with(&wifi, 55));
+    let sheet = pc_state(answer);
+    assert_eq!(sheet.get_bool("network.default_route_wifi"), Some(true));
+    assert_eq!(sheet.get("network.default_route_adapter"), Some(&json!(["Wi-Fi"])));
+    assert!(ids(&rules::evaluate(&rules::bundled(), &sheet, noon().date_naive())).contains(&"win-wifi-default-route"));
+
+    // A cable that is unplugged does not count.
+    let mut down = with(&wired, 25);
+    down["up"] = json!(false);
+    let mut answer = base.clone();
+    answer["routes"] = json!([down, with(&wifi, 55)]);
+    assert_eq!(pc_state(answer).get_bool("network.default_route_wifi"), Some(true));
+
+    // The same metric on Wi-Fi and on a cable, an adapter of unknown kind, no route, or an
+    // error: not known.
+    let mut nameless = with(&wifi, 55);
+    nameless["medium"] = Value::Null;
+    let mut unspecified = with(&wired, 25);
+    unspecified["medium"] = json!(0);
+    for routes in [json!([with(&wired, 30), with(&wifi, 30)]), json!([nameless]), json!([unspecified]), json!([])] {
+        let mut answer = base.clone();
+        answer["routes"] = routes;
+        let sheet = pc_state(answer);
+        assert_eq!(sheet.get("network.default_route_wifi"), None);
+        assert_eq!(sheet.facts["network.default_route_wifi"].status, Status::Unknown);
+    }
+    let mut answer = base.clone();
+    answer["routes_error"] = json!("Access is denied.");
+    assert_eq!(pc_state(answer).facts["network.default_route_wifi"].how, "Access is denied.");
+}
+
+#[test]
+fn a_waiting_restart_and_unclean_restarts_are_read_and_errors_stay_unknown() {
+    let sheet = pc_state(json!({"routes": [], "reboot": true, "unclean": ["2026-12-03 22:14"]}));
+    assert_eq!(sheet.get_bool("os.update_restart_pending"), Some(true));
+    assert_eq!(sheet.get_bool("os.unclean_restarts_7d"), Some(true));
+    assert_eq!(sheet.get("os.unclean_restart_times"), Some(&json!(["2026-12-03 22:14"])));
+    let found = rules::evaluate(&rules::bundled(), &sheet, noon().date_naive());
+    assert!(ids(&found).contains(&"win-update-restart-pending"));
+    let unclean = found.iter().find(|f| f.rule_id == "win-unclean-restart").unwrap();
+    assert_eq!(unclean.pillar, rules::Pillar::Signs);
+    assert_eq!(unclean.names, ["2026-12-03 22:14"]);
+
+    let sheet = pc_state(json!({"routes": [], "reboot": false, "unclean": []}));
+    assert_eq!(sheet.get_bool("os.update_restart_pending"), Some(false));
+    assert_eq!(sheet.get_bool("os.unclean_restarts_7d"), Some(false));
+
+    let sheet = pc_state(json!({"routes": [], "reboot_error": "COM class not registered", "unclean_error": "Access is denied."}));
+    assert_eq!(sheet.facts["os.update_restart_pending"].status, Status::Unknown);
+    assert_eq!(sheet.facts["os.unclean_restarts_7d"].status, Status::Unknown);
+
+    // PowerShell did not answer at all: every part is unknown, with the reason.
+    let mut sheet = FactSheet::new("windows", "2026-12-04T12:00:00+09:00");
+    windows::pc_state_facts(&mut sheet, Err("powershell.exe exited with 1".into()));
+    for key in ["network.default_route_wifi", "os.update_restart_pending", "os.unclean_restarts_7d"] {
+        assert_eq!(sheet.facts[key].how, "powershell.exe exited with 1");
+    }
 }

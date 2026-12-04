@@ -1,0 +1,21 @@
+{
+  "id": "obs-stream-dropped-frames",
+  "pillar": "signs",
+  "os": "any",
+  "when": [{ "fact": "obs.stream_dropped_frames", "op": "eq", "value": true }],
+  "level": "warn",
+  "title": {
+    "en": "OBS dropped frames in the last stream",
+    "ja": "前回の配信で、OBSがフレームを落としました"
+  },
+  "message": {
+    "en": "When the last stream ended, OBS wrote in its log how many frames it dropped because of insufficient bandwidth or connection stalls. OBS's help says that dropped frames mean the connection to the streaming server is not stable or cannot keep up with the set bitrate, and that dropping too many frames may disconnect you from the server. OBS says its help pages are still a work in progress.",
+    "ja": "前回の配信が終わったとき、帯域の不足や接続の詰まりで落としたフレームの数を、OBSがログに書いています。OBSのヘルプによると、フレームが落ちるのは、配信先のサーバーとの接続が安定していないか、設定したビットレートに追いつけていないときです。落ちるフレームが多すぎると、サーバーから切断されることがあります。OBSのヘルプはまだ作っている途中だと、OBS自身が書いています。"
+  },
+  "names": "obs.stream_dropped_frames_text",
+  "sources": [
+    "https://obsproject.com/kb/stream-connection-troubleshooting",
+    "https://github.com/obsproject/obs-studio/blob/d6101e1a8a38447f10eddc434c30f347ea827452/libobs/obs-output.c#L464-L468"
+  ],
+  "checked": "2026-12-04"
+}

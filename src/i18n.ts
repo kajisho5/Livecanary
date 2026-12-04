@@ -18,7 +18,8 @@ const words = {
   notGuarantee: { en: "Clear is not a guarantee", ja: "「問題なし」は安全の保証ではありません" },
   rules: { en: "Rules", ja: "ルール" },
   checkedAt: { en: "Checked at", ja: "確かめた時刻" },
-  noRuleFor: { en: "No rule yet for", ja: "ルール未登録" },
+  namedInLog: { en: "Named in the OBS log", ja: "OBSのログに名前がある機材" },
+  driverNotRead: { en: "driver version not read", ja: "ドライバーのバージョンは読めていません" },
   couldNotRead: { en: "could not be read", ja: "件は読み取れませんでした" },
   youDoThis: {
     en: "You do this yourself. Livecanary never changes a setting for you.",
@@ -205,6 +206,11 @@ export const statusLabel: Record<RowStatus, { en: string; ja: string }> = {
   alert: { en: "Problem", ja: "異常" },
   no_data: { en: "Not known", ja: "情報なし" },
 };
+
+/** The link to the devices the checklist does not list. */
+export function moreDevices(lang: Lang, n: number): string {
+  return lang === "ja" ? `ほか ${n} 台` : `${n} more`;
+}
 
 export function headline(lang: Lang, state: State, toCheck: number): string {
   if (state === "alert") return lang === "ja" ? "今、問題が起きています" : "A problem right now";

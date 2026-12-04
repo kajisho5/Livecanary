@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import type { View } from "../App";
 import { openSource, openTarget } from "../backend";
-import { clock, headline, rowName, t } from "../i18n";
-import type { Finding, Lang, LoadView, Notice, Report, Row } from "../types";
+import { clock, headline, moreDevices, rowName, t } from "../i18n";
+import type { Device, Finding, Lang, LoadView, Notice, Report, Row } from "../types";
 import { Button, Chip, Footer, Hero, Station, TextLink, TopBar } from "../ui";
 import { LoadLines } from "./Load";
 
@@ -47,7 +47,46 @@ function FindingBody({ finding, lang, go, withTitle }: { finding: Finding; lang:
   );
 }
 
-function RowBody({ row, lang, load, go, onSaveBaseline }: { row: Row; lang: Lang; load: LoadView | null; go: (v: View) => void; onSaveBaseline: () => void }) {
+/** How many devices the stop lists before it points to the details screen for the rest. */
+const SHOWN_DEVICES = 5;
+
+/** The devices OBS uses (named in its log), with their driver versions: plan A of design chapter 26. */
+function UsedDevices({ devices, lang, go }: { devices: Device[]; lang: Lang; go: (v: View) => void }) {
+  if (devices.length === 0) return null;
+  const rest = devices.length - SHOWN_DEVICES;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="text-[13px] text-mute">{t(lang, "namedInLog")}</div>
+      {devices.slice(0, SHOWN_DEVICES).map((d) => (
+        <div key={d.id + d.name} className="flex flex-col gap-0.5">
+          <span className="text-[15px] leading-snug break-words">{d.name}</span>
+          <span className="text-[13px] leading-snug text-mute">{d.driver_version ? `${t(lang, "driver")} ${d.driver_version}` : t(lang, "driverNotRead")}</span>
+        </div>
+      ))}
+      {rest > 0 && (
+        <TextLink onClick={() => go({ name: "details" })}>
+          {moreDevices(lang, rest)}
+        </TextLink>
+      )}
+    </div>
+  );
+}
+
+function RowBody({
+  row,
+  lang,
+  load,
+  go,
+  onSaveBaseline,
+  devices,
+}: {
+  row: Row;
+  lang: Lang;
+  load: LoadView | null;
+  go: (v: View) => void;
+  onSaveBaseline: () => void;
+  devices: Device[];
+}) {
   const loud = row.findings.filter((f) => f.level !== "info");
   const quiet = row.findings.filter((f) => f.level === "info");
   const last = row.events[row.events.length - 1];
@@ -57,6 +96,7 @@ function RowBody({ row, lang, load, go, onSaveBaseline }: { row: Row; lang: Lang
       {loud.map((f, i) => (
         <FindingBody key={f.rule_id} finding={f} lang={lang} go={go} withTitle={i > 0} />
       ))}
+      {row.id === "compat" && <UsedDevices devices={devices} lang={lang} go={go} />}
       {row.id === "incidents" && row.status !== "clear" && (
         <>
           {last?.device && (
@@ -72,7 +112,8 @@ function RowBody({ row, lang, load, go, onSaveBaseline }: { row: Row; lang: Lang
           </Buttons>
         </>
       )}
-      {row.id === "signs" && row.status === "check" && (
+      {/* Audio lag is in the timeline; the signs that come from rules are not. */}
+      {row.id === "signs" && row.status === "check" && loud.length === 0 && (
         <Buttons>
           <Button onClick={() => go({ name: "timeline" })}>{t(lang, "seeTimeline")}</Button>
         </Buttons>
@@ -122,7 +163,7 @@ export function Checklist({
   onSaveBaseline: () => void;
 }) {
   const toCheck = report.rows.filter((r) => r.status === "check" || r.status === "alert").length + notices.length;
-  const used = report.devices.filter((d) => d.used_by_obs).map((d) => d.name);
+  const used = report.devices.filter((d) => d.used_by_obs);
   const liveText = report.live ? t(lang, "live") : report.obs_running ? t(lang, "notLive") : t(lang, "obsNotRunning");
   // Livecanary's own trouble asks for a look, but it is never a problem with the stream.
   const state = notices.length > 0 && report.state !== "alert" ? "check" : report.state;
@@ -151,18 +192,13 @@ export function Checklist({
             const { title, sub } = titleOf(row, lang);
             return (
               <Station key={row.id} status={row.status} lang={lang} title={title} sub={sub} first={index === 0 && notices.length === 0} last={index === report.rows.length - 1}>
-                <RowBody row={row} lang={lang} load={load} go={go} onSaveBaseline={onSaveBaseline} />
+                <RowBody row={row} lang={lang} load={load} go={go} onSaveBaseline={onSaveBaseline} devices={used} />
               </Station>
             );
           })}
         </div>
 
         <div className="mt-auto flex flex-col gap-1 text-[13px] leading-normal text-mute">
-          {used.length > 0 && (
-            <div>
-              {t(lang, "noRuleFor")}: {used.join(", ")}
-            </div>
-          )}
           {report.unknown.length > 0 && (
             <div>
               {report.unknown.length} {t(lang, "couldNotRead")}

@@ -535,6 +535,14 @@ fn open_target(name: String) -> Result<(), String> {
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("could not open the Sound control panel: {e}")),
+        // The Windows Update page of Windows Settings, by its documented address
+        // (https://learn.microsoft.com/windows/apps/develop/launch/launch-settings).
+        #[cfg(windows)]
+        "windows-update-settings" => std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", "ms-settings:windowsupdate"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("could not open Windows Update settings: {e}")),
         _ => Err(format!("{name} cannot be opened on this system")),
     }
 }

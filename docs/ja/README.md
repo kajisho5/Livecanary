@@ -47,7 +47,7 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 
 ## 何を見ているか
 
-ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.9.0 のルールは次のもので全部です（ファイルは9つ。うち3つがUSBの省電力の点検です）。
+ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.10.0 のルールは次のもので全部です（ファイルは13。うち3つがUSBの省電力の点検です）。
 
 - **USBの省電力（セレクティブ サスペンド）が有効。** Windows。使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます。根拠：[Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
 - **同じ点検（電源オプションにこの設定が表示されないPC）。** Windows。設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
@@ -57,10 +57,18 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 - **通話などの間、Windowsがほかの音を小さくする。** Windows。サウンドのコントロール パネルの「通信」の設定です。通話などの通信をWindowsが検知すると、ほかの音を小さくするか、消します（既定は80%小さくする）。OBSが取り込んでいるPCの音も、小さくなったり消えたりすることがあります。根拠：[Microsoft](https://learn.microsoft.com/windows/win32/coreaudio/stream-attenuation)
 - **録画がふつうのMP4で保存される。** WindowsとmacOS。録画の途中でOBSやPCが止まると、ふつうのMP4は開けなくなることがあります。根拠：[OBSのログ解析ツール](https://obsproject.com/analyzer)
 - **OBSが管理者として動いていない。** Windows。情報として出すだけです。これだけで問題があるわけではありません。根拠：[OBSのログ解析ツール](https://obsproject.com/analyzer)
+- **Wi-Fiでインターネットにつないでいる。** Windows。OBSのヘルプには、Wi-Fiは配信には不安定なことがあり、有線でつなぐことをすすめると書いてあります。Windowsが優先する既定のルートと、そのルートが通るアダプターの種類を見ます。根拠：[OBSのヘルプ](https://obsproject.com/kb/stream-connection-troubleshooting)、[Microsoft](https://learn.microsoft.com/windows-server/networking/technologies/network-subsystem/net-sub-interface-metric)
+- **更新を終えるための再起動を、Windowsが待っている。** Windows。Microsoftによると、Windowsは更新を入れたあと、アクティブ時間の外で自動的に再起動しようとします。根拠：[Microsoft](https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-isysteminformation-get_rebootrequired)、[Microsoft](https://learn.microsoft.com/windows/deployment/update/waas-restart)
+- **前回の配信で、OBSがフレームを落とした**（「予兆」に出します）。WindowsとmacOS。配信が終わったときにOBSがログに書く行から読みます。OBSのヘルプによると、フレームが落ちるのは、サーバーとの接続が安定していないか、ビットレートに追いつけていないときです。根拠：[OBSのヘルプ](https://obsproject.com/kb/stream-connection-troubleshooting)
+- **この7日の間に、PCがきれいに終了しないまま再起動した**（「予兆」に出します）。Windows。システムのログのイベント41（Kernel-Power）から読みます。Microsoftによると、応答が止まった、クラッシュした、思いがけず電源が切れた、のどれかで起きることがあります。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart)
+
+OBSのヘルプのページには、まだ作っている途中だと書いてあります。
 
 <p align="center"><img src="../screens/audio-ja.png" width="360" alt="Livecanary の画面。OBSが使う2つの機材でオーディオ拡張機能が有効なことと、USBの省電力が有効なことを出している"></p>
 
-macOSでいま当てはまる設定のルールはMP4の1つだけです。異常、前回との違い、音声の遅れの予兆はどちらのOSでも働きます。
+macOSでいま当てはまる設定のルールはMP4の1つだけです。異常、前回との違い、音声の遅れと落ちたフレームの予兆は、どちらのOSでも働きます。
+
+**機材とドライバー。** 機材に当てはまるルールは、まだありません。この行には、OBSのログに名前がある機材と、Windowsが返したときはそのドライバーのバージョンを出します。
 
 **排他モードと「通信」の設定は、Microsoftの説明に無い方法で読んでいます。** 設定が何をするかはMicrosoftの説明にありますが、Windowsがどこに保存するかは書かれていません。そこで、GitHubのWindowsのマシン（Windows Server 2022 と 2025、仮想の音の機材）で、サウンドのコントロール パネルから設定を1つずつ切り替え、Windowsが保存した場所を確かめました。Livecanary はその場所を読みます。一度も設定を変えていない機材や利用者には、値が保存されていません。そのときは、Microsoftが説明している既定（排他モードを許可して優先する、ほかの音を80%小さくする）と見なし、そのことを知らせの中に書きます。確かめたときに見なかった値が保存されていたら、「読み取れませんでした」と出します。Windowsの更新で保存の場所が変わることもありえますが、まだ見たことはありません。
 
@@ -97,7 +105,7 @@ Linux用はありません。
 
 ## いまの状態
 
-**バージョン 0.9.0、試作の段階です。** 頼りにする前に読んでください。
+**バージョン 0.10.0、試作の段階です。** 頼りにする前に読んでください。
 
 確かめたこと
 

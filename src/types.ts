@@ -9,7 +9,7 @@ export type RowId = "compat" | "settings" | "signs" | "incidents" | "changes";
 
 export type Finding = {
   rule_id: string;
-  pillar: "compat" | "settings";
+  pillar: "compat" | "settings" | "signs";
   level: Level;
   title: Text;
   message: Text;

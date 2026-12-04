@@ -54,7 +54,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.9.0 (nine files; three of them make up the USB check):
+last read. These are all the rules in version 0.10.0 (13 files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -88,11 +88,33 @@ last read. These are all the rules in version 0.9.0 (nine files; three of them m
 - **OBS is not running as administrator.** Windows. Shown as information only. Nothing is wrong
   by itself.
   Source: [OBS log analyzer](https://obsproject.com/analyzer)
+- **This PC reaches the internet over Wi-Fi.** Windows. OBS's help says Wi-Fi may be unstable
+  for streaming and recommends a wired connection. Livecanary looks at the default route Windows
+  prefers and the kind of adapter it goes through.
+  Sources: [OBS help](https://obsproject.com/kb/stream-connection-troubleshooting),
+  [Microsoft](https://learn.microsoft.com/windows-server/networking/technologies/network-subsystem/net-sub-interface-metric)
+- **Windows is waiting for a restart to finish updates.** Windows. Microsoft says that after
+  Windows installs an update, it attempts to restart automatically outside of active hours.
+  Sources: [Microsoft](https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-isysteminformation-get_rebootrequired),
+  [Microsoft](https://learn.microsoft.com/windows/deployment/update/waas-restart)
+- **OBS dropped frames in the last stream** (shown under early signs). Windows and macOS. Read
+  from the line OBS writes in its log when a stream ends. OBS's help says dropped frames mean the
+  connection to the server is not stable or cannot keep up with the bitrate.
+  Source: [OBS help](https://obsproject.com/kb/stream-connection-troubleshooting)
+- **This PC restarted without shutting down cleanly in the last 7 days** (shown under early
+  signs). Windows. Read from event 41 (Kernel-Power) in the System log. Microsoft says this can
+  happen if the system stopped responding, crashed, or lost power unexpectedly.
+  Source: [Microsoft](https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart)
+
+OBS's help pages say that they are still a work in progress.
 
 <p align="center"><img src="docs/screens/audio.png" width="360" alt="The Livecanary window showing that audio enhancements are on for two devices OBS uses, and that USB power saving is on"></p>
 
-On macOS, the only settings rule that applies today is the MP4 one. Incidents, changes and the
-audio-lag sign work on both systems.
+On macOS, the only settings rule that applies today is the MP4 one. Incidents, changes, and the
+audio-lag and dropped-frames signs work on both systems.
+
+**Devices and drivers.** No rule covers a device yet. The row lists the devices named in the OBS
+log, with their driver versions when Windows gives one.
 
 **Exclusive mode and the Communications setting are read by an undocumented method.** Microsoft
 documents what these settings do, but not where Windows stores them. Livecanary reads the place
@@ -171,7 +193,7 @@ There is no Linux build.
 
 ## Status
 
-**Version 0.9.0, an early build.** Read this before relying on it.
+**Version 0.10.0, an early build.** Read this before relying on it.
 
 Checked:
 

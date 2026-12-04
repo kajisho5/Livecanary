@@ -83,7 +83,7 @@ fn still_active(event: &Event, later: &[Event], sheet: &FactSheet, now: DateTime
 pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, events: &[Event], now: DateTime<Local>) -> Report {
     let findings = rules::evaluate(rules, sheet, now.date_naive());
     let has_log = sheet.get("obs.log_file").is_some();
-    let applicable = rules.iter().filter(|r| r.os == "any" || r.os == sheet.os).count();
+    let applicable = rules.iter().filter(|r| r.pillar == Pillar::Settings && (r.os == "any" || r.os == sheet.os)).count();
     let mut rows = Vec::new();
 
     // 01 Devices and drivers
@@ -92,13 +92,10 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
     let (status, summary) = match compat.iter().map(|f| f.level).max() {
         Some(Level::Critical) => (RowStatus::Alert, Text::new("A known problem applies to this setup", "この構成に当てはまる既知の問題があります")),
         Some(Level::Warn) => (RowStatus::Check, Text::new("Something to check for this setup", "この構成には確認が必要な点があります")),
-        _ => (
-            RowStatus::NoData,
-            Text::new(
-                format!("No rule covers your devices yet ({used} in use by OBS)"),
-                format!("お使いの機材に当てはまるルールがまだありません（OBSで使用中 {used} 台）"),
-            ),
-        ),
+        // The devices themselves are listed under this line in the window (design chapter 26).
+        _ if used > 0 => (RowStatus::NoData, Text::new("No rule covers these devices yet", "この機材に当てはまるルールはまだありません")),
+        _ if has_log => (RowStatus::NoData, Text::new("The OBS log names no devices yet", "OBSのログに、まだ機材の名前がありません")),
+        _ => (RowStatus::NoData, Text::new("No OBS log to read yet", "読めるOBSのログがまだありません")),
     };
     rows.push(Row { id: "compat".into(), status, summary, findings: compat, changes: vec![], events: vec![] });
 
@@ -118,10 +115,10 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
     rows.push(Row { id: "settings".into(), status, summary, findings: settings, changes: vec![], events: vec![] });
 
     // 03 Early signs
+    let signs: Vec<Finding> = findings.iter().filter(|f| f.pillar == Pillar::Signs).cloned().collect();
     let lag = sheet.get("obs.audio_lag_restarts").and_then(|v| v.as_u64()).unwrap_or(0);
-    let (status, summary) = if !has_log {
-        (RowStatus::NoData, Text::new("No OBS log to read yet", "読めるOBSのログがまだありません"))
-    } else if lag > 0 {
+    let stream_ended = sheet.get_bool("obs.stream_ended") == Some(true);
+    let (status, summary) = if lag > 0 {
         (
             RowStatus::Check,
             Text::new(
@@ -129,16 +126,22 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
                 format!("このOBSの起動中に、音声の遅れが {lag} 回ありました"),
             ),
         )
+    } else if let Some(first) = signs.iter().find(|f| f.level != Level::Info) {
+        (RowStatus::Check, first.title.clone())
+    } else if !has_log {
+        (RowStatus::NoData, Text::new("No OBS log to read yet", "読めるOBSのログがまだありません"))
+    } else if stream_ended {
+        (RowStatus::Clear, Text::new("No audio lag or dropped frames in the OBS log", "OBSのログに、音声の遅れも落ちたフレームもありません"))
     } else {
         (
             RowStatus::Clear,
             Text::new(
-                "No audio lag in the OBS log. Other signs are not watched in this version.",
-                "OBSのログに音声の遅れはありません。ほかの予兆はこのバージョンではまだ見ていません。",
+                "No audio lag in the OBS log, and no stream has ended in it yet",
+                "OBSのログに音声の遅れはありません。終わった配信は、まだログにありません",
             ),
         )
     };
-    rows.push(Row { id: "signs".into(), status, summary, findings: vec![], changes: vec![], events: vec![] });
+    rows.push(Row { id: "signs".into(), status, summary, findings: signs, changes: vec![], events: vec![] });
 
     // 04 Incidents today
     let today = now.date_naive();

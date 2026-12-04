@@ -1,8 +1,8 @@
 //! Windows facts. The parsers are plain functions so they can be tested on any system.
 
-use crate::facts::{AudioEndpoint, Device, Fact};
+use crate::facts::{AudioEndpoint, Device, Fact, FactSheet};
 #[cfg(windows)]
-use crate::facts::{FactSheet, Status};
+use crate::facts::Status;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -280,6 +280,110 @@ pub fn attach_driver_versions(devices: &mut [Device], versions: &BTreeMap<String
     }
 }
 
+/// The route Windows prefers to the internet, whether a restart for updates is waiting, and the
+/// unclean restarts of the last 7 days, read in one PowerShell run. Each part reports its own error,
+/// so one that fails is "not known" and never "no".
+///
+/// - Routes: Get-NetRoute's default routes. Windows prefers the lowest sum of the route metric and
+///   the interface metric (https://learn.microsoft.com/windows-server/networking/technologies/network-subsystem/net-sub-interface-metric).
+///   The adapter's NdisPhysicalMedium says what it is: 9 is Native 802.11, 1 is Wireless LAN
+///   (https://learn.microsoft.com/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapter).
+/// - Restart: RebootRequired of Microsoft.Update.SystemInfo
+///   (https://learn.microsoft.com/windows/win32/api/wuapi/nn-wuapi-isysteminformation).
+/// - Unclean restarts: event 41 of Microsoft-Windows-Kernel-Power in the System log
+///   (https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart).
+pub const PC_STATE_SCRIPT: &str = "$o = [ordered]@{}; \
+try { $o.routes = @(Get-NetRoute | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '::/0' } | ForEach-Object { $a = Get-NetAdapter -InterfaceIndex $_.ifIndex -ErrorAction SilentlyContinue; [pscustomobject]@{ metric = [int64]$_.RouteMetric + [int64]$_.InterfaceMetric; adapter = $a.Name; medium = $a.NdisPhysicalMedium; up = ($a.Status -eq 'Up') } }) } catch { $o.routes_error = $_.Exception.Message }; \
+try { $o.reboot = [bool](New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired } catch { $o.reboot_error = $_.Exception.Message }; \
+try { $o.unclean = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = (Get-Date).AddDays(-7) } | ForEach-Object { $_.TimeCreated.ToString('yyyy-MM-dd HH:mm') }) } catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $o.unclean = @() } else { $o.unclean_error = $_.Exception.Message } }; \
+$o | ConvertTo-Json -Compress -Depth 4";
+
+/// Reads the answer of [`PC_STATE_SCRIPT`] into facts.
+pub fn pc_state_facts(sheet: &mut FactSheet, json: Result<String, String>) {
+    let keys = [WIFI, RESTART_PENDING, UNCLEAN];
+    let value = match json.and_then(|t| serde_json::from_str::<Value>(t.trim().trim_start_matches('\u{feff}')).map_err(|e| format!("the answer was not valid JSON: {e}"))) {
+        Ok(v) => v,
+        Err(why) => {
+            for key in keys {
+                sheet.facts.insert(key.to_string(), Fact::not_known(&why));
+            }
+            return;
+        }
+    };
+    let error = |key: &str| value.get(key).and_then(Value::as_str).map(str::to_string);
+
+    // The preferred default route, and whether it goes through Wi-Fi.
+    let how = "Get-NetRoute default routes (lowest route plus interface metric) and Get-NetAdapter NdisPhysicalMedium (read-only)";
+    let wifi = match (error("routes_error"), value.get("routes").map(|v| as_list(v.clone()))) {
+        (Some(why), _) => Err(why),
+        (None, None) => Err("the answer had no routes".to_string()),
+        (None, Some(routes)) => {
+            let up: Vec<&Value> = routes.iter().filter(|r| r.get("up").and_then(Value::as_bool) == Some(true)).collect();
+            let best = up.iter().filter_map(|r| r.get("metric").and_then(Value::as_i64)).min();
+            match best {
+                None => Err("no default route goes through an adapter that is up".to_string()),
+                Some(best) => {
+                    let chosen: Vec<&&Value> = up.iter().filter(|r| r.get("metric").and_then(Value::as_i64) == Some(best)).collect();
+                    let kinds: Vec<Option<bool>> = chosen.iter().map(|r| r.get("medium").and_then(Value::as_u64).and_then(is_wifi_medium)).collect();
+                    if kinds.iter().any(Option::is_none) {
+                        Err("the kind of the adapter on the preferred route could not be read".to_string())
+                    } else if kinds.iter().all(|k| *k == Some(true)) {
+                        Ok((true, chosen.iter().filter_map(|r| r.get("adapter").and_then(Value::as_str)).map(str::to_string).collect::<Vec<_>>()))
+                    } else if kinds.iter().all(|k| *k == Some(false)) {
+                        Ok((false, vec![]))
+                    } else {
+                        Err("a Wi-Fi route and another route have the same metric".to_string())
+                    }
+                }
+            }
+        }
+    };
+    match wifi {
+        Ok((is_wifi, adapters)) => {
+            sheet.confirm(WIFI, is_wifi, how);
+            if is_wifi {
+                sheet.confirm(WIFI_ADAPTER, Value::from(adapters), how);
+            }
+        }
+        Err(why) => sheet.unknown(WIFI, &why),
+    }
+
+    match (error("reboot_error"), value.get("reboot").and_then(Value::as_bool)) {
+        (None, Some(b)) => sheet.confirm(RESTART_PENDING, b, "RebootRequired of Microsoft.Update.SystemInfo (read-only)"),
+        (Some(why), _) => sheet.unknown(RESTART_PENDING, &why),
+        (None, None) => sheet.unknown(RESTART_PENDING, "the answer had no restart value"),
+    }
+
+    let how = "event 41 of Microsoft-Windows-Kernel-Power in the System log, last 7 days (read-only)";
+    match (error("unclean_error"), value.get("unclean").map(|v| as_list(v.clone()))) {
+        (None, Some(times)) => {
+            let times: Vec<String> = times.iter().filter_map(Value::as_str).map(str::to_string).collect();
+            sheet.confirm(UNCLEAN, !times.is_empty(), how);
+            if !times.is_empty() {
+                sheet.confirm(UNCLEAN_TIMES, Value::from(times), how);
+            }
+        }
+        (Some(why), _) => sheet.unknown(UNCLEAN, &why),
+        (None, None) => sheet.unknown(UNCLEAN, "the answer had no event list"),
+    }
+}
+
+/// Whether an adapter's NdisPhysicalMedium is Wi-Fi: Native 802.11 (9) and Wireless LAN (1) are;
+/// Unspecified (0) and Other (19) do not say, so they are not known.
+fn is_wifi_medium(medium: u64) -> Option<bool> {
+    match medium {
+        1 | 9 => Some(true),
+        0 | 19 => None,
+        _ => Some(false),
+    }
+}
+
+pub const WIFI: &str = "network.default_route_wifi";
+pub const WIFI_ADAPTER: &str = "network.default_route_adapter";
+pub const RESTART_PENDING: &str = "os.update_restart_pending";
+pub const UNCLEAN: &str = "os.unclean_restarts_7d";
+pub const UNCLEAN_TIMES: &str = "os.unclean_restart_times";
+
 #[cfg(windows)]
 const PS_PREFIX: &str = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $ErrorActionPreference = 'Stop'; ";
 
@@ -293,6 +397,7 @@ pub fn probe(sheet: &mut FactSheet, full: bool) {
     if full {
         probe_power(sheet);
         probe_audio(sheet);
+        pc_state_facts(sheet, powershell(PC_STATE_SCRIPT));
     }
     probe_devices(sheet, full);
 }

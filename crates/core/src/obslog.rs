@@ -36,10 +36,30 @@ pub struct ObsLog {
     pub recording: bool,
     pub max_audio_buffering_ms: Option<u32>,
     pub audio_lag_restarts: u32,
+    /// The last stream output that stopped in this log, with the frames OBS dropped in it.
+    #[serde(default)]
+    pub last_stream_stop: Option<StreamStop>,
     pub record_files: Vec<String>,
     /// OBS wrote its shutdown lines, so this session ended on purpose.
     pub clean_exit: bool,
     pub events: Vec<LogEvent>,
+}
+
+/// What OBS wrote when a stream output stopped (`libobs/obs-output.c`). OBS writes the dropped
+/// frames line only when it dropped some, so a stop without it dropped none.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct StreamStop {
+    /// The output's name, such as `adv_stream` or `simple_stream`.
+    pub output: String,
+    pub dropped_frames: u64,
+    /// The share of frames dropped, as OBS wrote it (one decimal).
+    pub dropped_percent: f64,
+}
+
+/// Stream outputs as the OBS window names them (`frontend/utility/SimpleOutput.cpp` and
+/// `AdvancedOutput.cpp`): recordings and the replay buffer are other outputs.
+fn is_stream_output(name: &str) -> bool {
+    name.ends_with("_stream")
 }
 
 fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
@@ -73,6 +93,8 @@ pub fn parse(text: &str) -> ObsLog {
     static NOT_FOUND: OnceLock<Regex> = OnceLock::new();
     static INVALID: OnceLock<Regex> = OnceLock::new();
     static WRITING: OnceLock<Regex> = OnceLock::new();
+    static OUTPUT_STOP: OnceLock<Regex> = OnceLock::new();
+    static DROPPED: OnceLock<Regex> = OnceLock::new();
 
     let mut log = ObsLog::default();
     let mut in_modules = false;
@@ -138,6 +160,21 @@ pub fn parse(text: &str) -> ObsLog {
         }
         if let Some(c) = re(&WRITING, r"Writing (?:replay buffer to )?file '(.+?)'").captures(trimmed) {
             push_unique(&mut log.record_files, &c[1]);
+            continue;
+        }
+        if let Some(c) = re(&OUTPUT_STOP, r"^Output '(.+?)': stopping$").captures(trimmed) {
+            if is_stream_output(&c[1]) {
+                log.last_stream_stop = Some(StreamStop { output: c[1].to_string(), dropped_frames: 0, dropped_percent: 0.0 });
+            }
+            continue;
+        }
+        if let Some(c) = re(&DROPPED, r"^Output '(.+?)': Number of dropped frames due to insufficient bandwidth/connection stalls: (\d+) \((\d+(?:\.\d+)?)%\)$").captures(trimmed) {
+            if let (Some(stop), Ok(frames), Ok(percent)) = (log.last_stream_stop.as_mut(), c[2].parse::<u64>(), c[3].parse::<f64>()) {
+                if stop.output == c[1] {
+                    stop.dropped_frames = frames;
+                    stop.dropped_percent = percent;
+                }
+            }
             continue;
         }
         if trimmed.starts_with("==== Streaming Start") {

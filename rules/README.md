@@ -19,7 +19,7 @@ One JSON file per rule. A rule turns confirmed facts into a finding. It is data 
 }
 ```
 
-- `pillar`: `compat` (devices and drivers) or `settings`.
+- `pillar`: `compat` (devices and drivers), `settings`, or `signs` (shown in the early signs row).
 - `os`: `windows`, `macos` or `any`. `obs` is optional.
 - `when`: every condition must hold. `op` is `eq`, `ne` or `in`. A condition on a fact that was
   not confirmed never holds, so an unknown never triggers a rule.
