@@ -1,8 +1,9 @@
 // Design preview data, used only when the window is opened in a plain browser during
 // development (`npm run dev`). It is not included in the app. Every device name is made up.
-// Choose a scene with ?scene=check|clear|alert|waiting|audio and a language with ?lang=ja.
+// Choose a scene with ?scene=check|clear|alert|waiting|audio|crashed|damaged and a language
+// with ?lang=ja.
 
-import type { Finding, Report, Row, Settings, TimelineEvent } from "../types";
+import type { CrashList, Finding, Part, Report, Row, SelfReport, Settings, TimelineEvent } from "../types";
 
 const params = new URLSearchParams(window.location.search);
 const scene = params.get("scene") ?? "check";
@@ -158,6 +159,9 @@ const scenes: Record<string, Report> = {
     state: "alert",
     live: true,
   },
+  // Livecanary's own trouble, on an otherwise clear checklist.
+  crashed: base,
+  damaged: base,
   waiting: {
     ...withRow(base, row("changes", "no_data", "No baseline saved yet", "比べる基準がまだ保存されていません")),
     state: "waiting",
@@ -173,3 +177,59 @@ export const timeline = (): TimelineEvent[] => (scene === "waiting" ? [] : event
 export const saveBaseline = (): Report => report();
 export const settings = (): Settings => current;
 export const setSettings = (next: Settings): Settings => (current = next);
+
+const clearPart = (id: Part["id"], en: string, ja: string): Part => ({ id, status: "clear", detail: { en, ja } });
+
+const parts: Part[] = [
+  clearPart("fonts", "All 6 loaded", "6つすべて読み込めました"),
+  clearPart("rules", "6 loaded", "6件を読み込めました"),
+  scene === "damaged"
+    ? {
+        id: "settings",
+        status: "check",
+        detail: {
+          en: "Damaged. Livecanary is using the copy saved on 12-03 21:40. The damaged file is kept as settings.json.damaged.",
+          ja: "壊れていました。12月3日 21:40 に保存した控えを使っています。壊れたファイルは settings.json.damaged として残してあります。",
+        },
+        action: "settings",
+      }
+    : clearPart("settings", "Read without a problem", "問題なく読めました"),
+  clearPart("baseline", "Read without a problem", "問題なく読めました"),
+  clearPart("timeline", "Read without a problem", "問題なく読めました"),
+  clearPart("data_folder", "Can be written", "書き込めます"),
+];
+
+const crashList: CrashList = {
+  records: [
+    { format: 1, at: "2026-12-03T21:14:00+09:00", app_version: "0.5.0", os: "Windows 11 (26100)", stage: "reading", message: "index out of bounds", location: "crates/core/src/probe.rs:120" },
+    { format: 1, at: "2026-11-28T09:02:00+09:00", app_version: "0.4.0", os: "Windows 11 (26100)", stage: "starting", message: "could not start", location: null },
+  ],
+  unreadable: 0,
+};
+
+export const selfReport = (): SelfReport => ({
+  check: { checked_at: "2026-12-04T12:00:00+09:00", parts },
+  notices:
+    scene === "crashed"
+      ? [
+          {
+            kind: "crashed",
+            title: { en: "Livecanary stopped unexpectedly", ja: "Livecanaryが予期せず止まりました" },
+            text: { en: "On 12-03 21:14. A record was kept on this PC. Nothing was sent.", ja: "12月3日 21:14 です。記録をこのPCに残しました。どこにも送っていません。" },
+            action: "crash",
+          },
+        ]
+      : scene === "damaged"
+        ? [
+            {
+              kind: "file",
+              title: { en: "The settings file was damaged", ja: "設定のファイルが壊れていました" },
+              text: { en: "Livecanary is using the copy saved on 12-03 21:40. The checks below are not affected.", ja: "12月3日 21:40 に保存した控えを使っています。下の点検には影響ありません。" },
+              action: "selfcheck",
+            },
+          ]
+        : [],
+  crash_records: scene === "crashed" ? crashList.records.length : 0,
+});
+export const crashes = (): CrashList => (scene === "crashed" ? crashList : { records: [], unreadable: 0 });
+export const exportRecords = (): string => "livecanary-records-20261204-120000.txt";

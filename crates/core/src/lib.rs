@@ -5,6 +5,7 @@
 //! never guessed.
 
 pub mod audio;
+pub mod crash;
 pub mod facts;
 pub mod monitor;
 pub mod obsconfig;
@@ -13,7 +14,9 @@ pub mod osprobe;
 pub mod probe;
 pub mod report;
 pub mod rules;
+pub mod selfcheck;
 pub mod snapshot;
 pub mod statusfile;
+pub mod store;
 pub mod text;
 pub mod timeline;

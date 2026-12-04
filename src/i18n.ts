@@ -1,4 +1,4 @@
-import type { Lang, RowId, RowStatus, State } from "./types";
+import type { CrashStage, Lang, PartId, RowId, RowStatus, State } from "./types";
 
 const words = {
   obsNotRunning: { en: "OBS is not running", ja: "OBSは起動していません" },
@@ -64,6 +64,37 @@ const words = {
     en: "Livecanary is a third-party tool. It is not made by or affiliated with the OBS Project.",
     ja: "Livecanaryは第三者が作ったツールです。OBS Projectとは関係ありません。",
   },
+  seeRecord: { en: "See the record", ja: "記録を見る" },
+  seeSelfCheck: { en: "See self-check", ja: "自己点検を見る" },
+  trouble: { en: "If something goes wrong", ja: "うまく動かないとき" },
+  crashLink: { en: "Crash records", ja: "落ちたときの記録" },
+  selfLink: { en: "Self-check", ja: "自己点検" },
+  crashTitle: { en: "Crash records", ja: "落ちたときの記録" },
+  crashLead: {
+    en: "When Livecanary stops unexpectedly, it writes down what it was doing. The records stay on this PC.",
+    ja: "Livecanaryが予期せず止まると、そのとき何をしていたかを書き残します。記録はこのPCに残ります。",
+  },
+  noCrashes: { en: "No records.", ja: "記録はありません。" },
+  unreadableRecords: { en: "record file(s) could not be read and are not listed.", ja: "件の記録はファイルを読めなかったので、ここには出していません。" },
+  holds: { en: "What a record holds", ja: "記録に入るもの" },
+  holds1: {
+    en: "The time, the Livecanary version, the OS version, the part that stopped and the error text.",
+    ja: "時刻、Livecanaryのバージョン、OSのバージョン、止まった部分、エラーの文。",
+  },
+  holds2: {
+    en: "The error text can hold folder names and device names from this PC, and a folder name can include your user name. Read the file before you give it to anyone.",
+    ja: "エラーの文にはこのPCのフォルダーや機材の名前が入ることがあります。フォルダーの名前には、ユーザー名が含まれることがあります。人に渡す前に、ファイルの中身を読んでください。",
+  },
+  holds3: { en: "No stream key. Livecanary never reads it.", ja: "配信キーは入りません。Livecanaryは配信キーを読みません。" },
+  exportFile: { en: "Export to a file", ja: "ファイルに書き出す" },
+  exported: {
+    en: "Written into Livecanary's exports folder, and the folder was opened. The file:",
+    ja: "Livecanaryの exports フォルダーに書き出して、フォルダーを開きました。ファイル：",
+  },
+  neverSent: { en: "Never sent anywhere", ja: "どこにも送りません" },
+  kept30: { en: "Kept for 30 days", ja: "30日間残します" },
+  selfTitle: { en: "Self-check", ja: "自己点検" },
+  reviewSettings: { en: "Review settings", ja: "設定を確かめる" },
 } as const;
 
 export type Word = keyof typeof words;
@@ -75,6 +106,25 @@ export const rowName: Record<RowId, { en: string; ja: string }> = {
   signs: { en: "Early signs", ja: "予兆" },
   incidents: { en: "Incidents today", ja: "今日の異常" },
   changes: { en: "Changes", ja: "前回との違い" },
+};
+
+export const partName: Record<PartId, { en: string; ja: string }> = {
+  fonts: { en: "Built-in fonts", ja: "同梱の書体" },
+  rules: { en: "Rules", ja: "ルール" },
+  settings: { en: "Settings file", ja: "設定のファイル" },
+  baseline: { en: "Baseline", ja: "基準" },
+  timeline: { en: "Timeline", ja: "記録" },
+  data_folder: { en: "Data folder", ja: "データのフォルダー" },
+  looking: { en: "Looking at this PC", ja: "PCを読む処理" },
+  window: { en: "Window", ja: "窓" },
+};
+
+export const crashStage: Record<CrashStage, { en: string; ja: string }> = {
+  starting: { en: "Stopped while starting", ja: "起動の途中で止まりました" },
+  reading: { en: "Stopped while reading this PC", ja: "PCを読んでいる途中で止まりました" },
+  judging: { en: "Stopped while judging what was read", ja: "読んだ内容を判定している途中で止まりました" },
+  saving: { en: "Stopped while saving its own files", ja: "自分のファイルを保存している途中で止まりました" },
+  other: { en: "Stopped unexpectedly", ja: "予期せず止まりました" },
 };
 
 export const statusLabel: Record<RowStatus, { en: string; ja: string }> = {
@@ -94,6 +144,11 @@ export function headline(lang: Lang, state: State, toCheck: number): string {
         : `${toCheck} things to look at`;
   if (state === "waiting") return lang === "ja" ? "OBSの起動を待っています" : "Waiting for OBS";
   return lang === "ja" ? "見てほしい点はありません" : "Nothing to look at";
+}
+
+export function selfLead(lang: Lang, at: string): string {
+  const when = dayAndClock(at, lang);
+  return lang === "ja" ? `Livecanary自身の状態です（${when}）。` : `Livecanary's own parts and files, as of ${when}.`;
 }
 
 export function clock(at: string): string {

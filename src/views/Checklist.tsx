@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { View } from "../App";
 import { openSource, openTarget } from "../backend";
 import { clock, headline, rowName, t } from "../i18n";
-import type { Finding, Lang, Report, Row } from "../types";
+import type { Finding, Lang, Notice, Report, Row } from "../types";
 import { Button, Chip, Footer, Hero, Station, TextLink, TopBar } from "../ui";
 
 /** What a stop says. A stop with something to look at says what it is, not the name of the row. */
@@ -102,33 +102,46 @@ function RowBody({ row, lang, go, onSaveBaseline }: { row: Row; lang: Lang; go: 
 export function Checklist({
   lang,
   report,
+  notices,
   go,
   onSaveBaseline,
 }: {
   lang: Lang;
   report: Report;
+  /** Things about Livecanary itself. Each is one more stop, put first on the line. */
+  notices: Notice[];
   go: (v: View) => void;
   onSaveBaseline: () => void;
 }) {
-  const toCheck = report.rows.filter((r) => r.status === "check" || r.status === "alert").length;
+  const toCheck = report.rows.filter((r) => r.status === "check" || r.status === "alert").length + notices.length;
   const used = report.devices.filter((d) => d.used_by_obs).map((d) => d.name);
   const liveText = report.live ? t(lang, "live") : report.obs_running ? t(lang, "notLive") : t(lang, "obsNotRunning");
-  const calm = report.state === "clear" || report.state === "waiting";
+  // Livecanary's own trouble asks for a look, but it is never a problem with the stream.
+  const state = notices.length > 0 && report.state !== "alert" ? "check" : report.state;
+  const calm = state === "clear" || state === "waiting";
 
   return (
     <div className="flex min-h-full flex-col">
       <TopBar right={<div className={`text-sm whitespace-nowrap ${report.live ? "font-semibold text-red" : "text-mute"}`}>{liveText}</div>} />
 
       <main className="flex grow flex-col gap-[22px] px-5 pt-2 pb-4">
-        <Hero tone={report.state === "alert" ? "red" : "ink"} sub={calm ? `${t(lang, "checkedAt")} ${clock(report.generated_at)}` : undefined}>
-          {headline(lang, report.state, toCheck)}
+        <Hero tone={state === "alert" ? "red" : "ink"} sub={calm ? `${t(lang, "checkedAt")} ${clock(report.generated_at)}` : undefined}>
+          {headline(lang, state, toCheck)}
         </Hero>
 
         <div>
+          {notices.map((notice, index) => (
+            <Station key={`${notice.kind}-${index}`} status="check" lang={lang} title={notice.title[lang]} first={index === 0}>
+              <Text>{notice.text[lang]}</Text>
+              <Buttons>
+                <Button onClick={() => go({ name: notice.action })}>{t(lang, notice.action === "crash" ? "seeRecord" : "seeSelfCheck")}</Button>
+              </Buttons>
+            </Station>
+          ))}
           {report.rows.map((row, index) => {
             const { title, sub } = titleOf(row, lang);
             return (
-              <Station key={row.id} status={row.status} lang={lang} title={title} sub={sub} first={index === 0} last={index === report.rows.length - 1}>
+              <Station key={row.id} status={row.status} lang={lang} title={title} sub={sub} first={index === 0 && notices.length === 0} last={index === report.rows.length - 1}>
                 <RowBody row={row} lang={lang} go={go} onSaveBaseline={onSaveBaseline} />
               </Station>
             );
