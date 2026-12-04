@@ -111,15 +111,20 @@ jobs:
           cache: npm
       - run: npm ci
       - uses: Swatinem/rust-cache@v2
+      # Each step below also writes what it prints into step.log, so that the last step can
+      # show why a step failed without anyone having to open the log.
       - name: Lint the app
-        run: cargo clippy -p livecanary -- -D warnings
+        shell: bash
+        run: cargo clippy -p livecanary -- -D warnings 2>&1 | tee step.log
       - name: Build
-        run: npx tauri build
+        shell: bash
+        run: npx tauri build 2>&1 | tee step.log
       - name: Start the app and check that it runs
         shell: bash
         run: |
           # Starts the real app, waits, and checks two things: it is still running, and the window
           # reached the app (on first run the window saves the language it picked).
+          exec > >(tee step.log) 2>&1
           if [ "$RUNNER_OS" = "Windows" ]; then
             data="$APPDATA/com.seventhwell.livecanary"
             ./target/release/livecanary.exe &
@@ -149,11 +154,13 @@ jobs:
             echo "status.json contains the machine name or the user name"; kill "$pid"; exit 1
           fi
           kill "$pid"
+          wait "$pid" 2>/dev/null || true
       - name: Damage one of its own files, start again, and check that it carries on
         shell: bash
         run: |
           # A file of its own that cannot be read must not stop Livecanary: it keeps the
           # damaged file, runs with what it has, and still writes its result.
+          exec > >(tee step.log) 2>&1
           if [ "$RUNNER_OS" = "Windows" ]; then
             data="$APPDATA/com.seventhwell.livecanary"
             app=./target/release/livecanary.exe
@@ -184,6 +191,16 @@ jobs:
             echo "a crash record was written:"; cat "$data/crashes"/*; kill "$pid"; exit 1
           fi
           kill "$pid"
+          wait "$pid" 2>/dev/null || true
+      - name: Say why a step failed
+        if: failure()
+        shell: bash
+        run: |
+          # The end of the failed step's output, as a note on the run.
+          test -f step.log || exit 0
+          sleep 1
+          text=$(grep -v '^ *Compiling \|^ *Checking \|^ *Downloaded ' step.log | tail -n 45 | awk 'BEGIN { ORS = "%0A" } { gsub(/%/, "%25"); print }')
+          echo "::error title=The failed step ended with::$text"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
