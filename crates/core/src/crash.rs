@@ -60,8 +60,14 @@ pub fn stage() -> Stage {
 /// From now on, when any part of the program stops unexpectedly (a panic), a record is written
 /// into `<dir>/crashes` before anything else happens. Writing the record never stops anything:
 /// if it cannot be written, the program carries on as it would have.
+/// How long the same stop is not written again.
+const REPEAT_QUIET: std::time::Duration = std::time::Duration::from_secs(600);
+
 pub fn record_panics(dir: PathBuf, app_version: &'static str, home: Option<String>) {
     let previous = std::panic::take_hook();
+    // The same stop again and again (a look that fails the same way every 5 seconds) is
+    // written once every 10 minutes, not thousands of times a day.
+    let last: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
     std::panic::set_hook(Box::new(move |info| {
         let payload = info.payload();
         let message = payload
@@ -70,8 +76,19 @@ pub fn record_panics(dir: PathBuf, app_version: &'static str, home: Option<Strin
             .or_else(|| payload.downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "no error text".to_string());
         let location = info.location().map(|l| format!("{}:{}", l.file(), l.line()));
-        let record = new_record(Local::now(), app_version, stage(), &message, location, home.as_deref());
-        let _ = write(&dir, &record);
+        let key = format!("{message}\n{}", location.as_deref().unwrap_or(""));
+        let repeated = {
+            let mut last = last.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let repeated = last.as_ref().is_some_and(|(k, at)| *k == key && at.elapsed() < REPEAT_QUIET);
+            if !repeated {
+                *last = Some((key, std::time::Instant::now()));
+            }
+            repeated
+        };
+        if !repeated {
+            let record = new_record(Local::now(), app_version, stage(), &message, location, home.as_deref());
+            let _ = write(&dir, &record);
+        }
         previous(info);
     }));
 }
@@ -106,10 +123,26 @@ pub fn os_label() -> String {
 /// Replaces the user's home folder in a text with `~`, so that the user name does not go into a
 /// record just because a path was part of an error text.
 pub fn hide_home(text: &str, home: Option<&str>) -> String {
-    match home.map(|h| h.trim_end_matches(['/', '\\'])).filter(|h| h.len() > 3) {
-        Some(home) => text.replace(home, "~"),
-        None => text.to_string(),
+    let Some(home) = home.map(|h| h.trim_end_matches(['/', '\\'])).filter(|h| h.len() > 3) else { return text.to_string() };
+    // A Windows path (a drive letter or a backslash) may come with either separator and in any
+    // letter case.
+    let windows = home.contains('\\') || home.as_bytes().get(1) == Some(&b':');
+    let fold = |c: char| if !windows { c } else if c == '/' { '\\' } else { c.to_ascii_lowercase() };
+    let wanted: Vec<char> = home.chars().map(fold).collect();
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let here = chars.len() - i >= wanted.len() && chars[i..i + wanted.len()].iter().map(|&c| fold(c)).eq(wanted.iter().copied());
+        if here {
+            out.push('~');
+            i += wanted.len();
+        } else {
+            out.push(chars[i]);
+            i += 1;
+        }
     }
+    out
 }
 
 pub fn new_record(now: DateTime<Local>, app_version: &str, stage: Stage, message: &str, location: Option<String>, home: Option<&str>) -> CrashRecord {
@@ -165,22 +198,28 @@ pub fn list(dir: &Path) -> CrashList {
             None => out.unreadable += 1,
         }
     }
-    out.records.sort_by(|a, b| b.at.cmp(&a.at));
+    out.records.sort_by_key(|r| std::cmp::Reverse(when(&r.at)));
     out
+}
+
+/// The moment a record was written. The text carries the local offset, so two records on either
+/// side of a clock change do not sort right as text.
+fn when(at: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(at).ok()
 }
 
 /// Removes records older than 30 days, and the oldest ones beyond 50. A file that cannot be
 /// read is left alone.
 pub fn prune(dir: &Path, now: DateTime<Local>) {
     let cutoff = now - Duration::days(KEEP_DAYS);
-    let mut kept: Vec<(String, PathBuf)> = Vec::new();
+    let mut kept: Vec<(Option<DateTime<chrono::FixedOffset>>, PathBuf)> = Vec::new();
     for path in record_files(dir) {
         let Some(record) = read(&path) else { continue };
         let old = DateTime::parse_from_rfc3339(&record.at).is_ok_and(|t| t.with_timezone(&Local) < cutoff);
         if old {
             let _ = std::fs::remove_file(&path);
         } else {
-            kept.push((record.at, path));
+            kept.push((when(&record.at), path));
         }
     }
     kept.sort();
@@ -194,7 +233,7 @@ pub fn prune(dir: &Path, now: DateTime<Local>) {
 /// The newest record that the user has not been shown yet. `seen` is the time of the newest
 /// record they have looked at.
 pub fn unseen<'a>(list: &'a CrashList, seen: Option<&str>) -> Option<&'a CrashRecord> {
-    list.records.first().filter(|r| seen.is_none_or(|s| r.at.as_str() > s))
+    list.records.first().filter(|r| seen.is_none_or(|s| when(&r.at) > when(s)))
 }
 
 /// Everything in one text, for the user to read and, if they choose, to hand to someone.
@@ -330,6 +369,21 @@ mod tests {
         assert_eq!(hide_home("/Users/sample-user/Library/x", Some("/Users/sample-user/")), "~/Library/x");
         assert_eq!(hide_home("nothing to hide", None), "nothing to hide");
         assert_eq!(hide_home("a/b", Some("/")), "a/b", "a home folder that is too short to be one is ignored");
+        assert_eq!(hide_home(r"at c:/users/SAMPLE-USER/x and C:\Users\sample-user\y", Some(r"C:\Users\sample-user")), r"at ~/x and ~\y");
+        assert_eq!(hide_home("/Users/Sample-User/x", Some("/Users/sample-user")), "/Users/Sample-User/x", "other systems keep the letter case");
+    }
+
+    #[test]
+    fn records_are_ordered_by_time_across_a_clock_change() {
+        // 01:30 at +09:00 is before 01:10 at +08:00 (a later moment written with a smaller hour).
+        let earlier = CrashRecord { at: "2026-11-01T01:30:00+09:00".into(), ..record(at(3, 21), Stage::Reading) };
+        let later = CrashRecord { at: "2026-11-01T01:10:00+08:00".into(), ..record(at(3, 21), Stage::Reading) };
+        let dir = TestDir::new("crash-order");
+        write(&dir.0, &earlier).unwrap();
+        write(&dir.0, &later).unwrap();
+        let listed = list(&dir.0);
+        assert_eq!(listed.records[0].at, later.at);
+        assert!(unseen(&listed, Some(&earlier.at)).is_some(), "the later one is new");
     }
 
     #[test]

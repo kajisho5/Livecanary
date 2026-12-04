@@ -89,7 +89,9 @@ fn may_connect(inputs: &LookInputs) -> Look {
 /// Whether Livecanary may look for a new version on its own, now.
 pub fn may_look(inputs: &LookInputs) -> Look {
     match may_connect(inputs) {
-        Look::Go if inputs.last_looked.is_some_and(|t| inputs.now - t < Duration::hours(LOOK_EVERY_HOURS)) => Look::Wait(Why::TooSoon),
+        // A last look more than a day ahead means the clock was wrong then: waiting for it
+        // would stop the looking for as long as the clock was ahead.
+        Look::Go if inputs.last_looked.is_some_and(|t| (inputs.now - t).abs() < Duration::hours(LOOK_EVERY_HOURS)) => Look::Wait(Why::TooSoon),
         other => other,
     }
 }
@@ -147,6 +149,15 @@ mod tests {
             assert_eq!(may_look_now(&i), Look::Wait(Why::NotAllowed));
         }
         assert_eq!(may_look(&inputs()), Look::Go);
+    }
+
+    #[test]
+    fn a_last_look_far_ahead_of_the_clock_does_not_stop_the_looking() {
+        let ahead = |hours| LookInputs { last_looked: Some(now() + Duration::hours(hours)), ..inputs() };
+        assert_eq!(may_look(&ahead(2)), Look::Wait(Why::TooSoon));
+        assert_eq!(may_look(&ahead(24 * 30)), Look::Go);
+        let behind = LookInputs { last_looked: Some(now() - Duration::hours(2)), ..inputs() };
+        assert_eq!(may_look(&behind), Look::Wait(Why::TooSoon));
     }
 
     #[test]

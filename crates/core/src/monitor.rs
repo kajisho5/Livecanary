@@ -5,7 +5,7 @@ use crate::obslog::{LogEventKind, ObsLog};
 use crate::rules::Level;
 use crate::text::Text;
 use crate::timeline::{clue_for, Event, EventKind};
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Duration, Local};
 use serde::{Deserialize, Serialize};
 
 /// Device classes whose loss matters during a show.
@@ -77,8 +77,27 @@ impl Monitor {
                 }
             }
 
-            let new_log_events = if log_file == self.log_file { log_events.get(self.log_events_seen..).unwrap_or(&[]) } else { log_events };
+            let new_log_events = if log.is_none() || log_file.is_none() {
+                &[]
+            } else if log_file == self.log_file { log_events.get(self.log_events_seen..).unwrap_or(&[]) } else { log_events };
+            // The same trouble from the log again within 10 minutes is one event: a storm of
+            // lines must not push 30 days of the timeline out.
+            let recent = |events: &Vec<Event>, kind: &EventKind, device: Option<&str>| {
+                history.iter().chain(events.iter()).any(|old| {
+                    old.kind == *kind
+                        && old.device.as_deref() == device
+                        && DateTime::parse_from_rfc3339(&old.at).is_ok_and(|t| (now - t.with_timezone(&Local)).abs() < Duration::minutes(10))
+                })
+            };
             for e in new_log_events {
+                let (kind, device) = match e.kind {
+                    LogEventKind::DeviceNotFound | LogEventKind::DeviceInvalidated => (EventKind::ObsLostDevice, Some(e.detail.as_str())),
+                    LogEventKind::AudioLagRestart => (EventKind::AudioLag, None),
+                    _ => continue,
+                };
+                if recent(&events, &kind, device) {
+                    continue;
+                }
                 match e.kind {
                     LogEventKind::DeviceNotFound | LogEventKind::DeviceInvalidated => push(&mut events, EventKind::ObsLostDevice,
                         if streaming { Level::Critical } else { Level::Warn },
@@ -114,8 +133,12 @@ impl Monitor {
             self.devices = devices;
         }
         self.devices_known = devices_known;
-        self.log_events_seen = log_events.len();
-        self.log_file = log_file;
+        // A look that could not read the log keeps the place: otherwise the next look that reads
+        // it would take every line of the log as new.
+        if log.is_some() && log_file.is_some() {
+            self.log_events_seen = log_events.len();
+            self.log_file = log_file;
+        }
         events
     }
 }

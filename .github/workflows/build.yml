@@ -10,7 +10,8 @@ permissions:
 
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  # On main a run is never stopped part-way: it may be publishing a release.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   core:
@@ -254,7 +255,7 @@ jobs:
           # fails is not lost when the step ends at once.
           rm -f step.log
           set -x
-          old=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
+          old=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
           echo "installing $old first"
           mkdir -p old
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -447,4 +448,5 @@ jobs:
           ls -la artifacts
           # Every version is published as a pre-release first. Livecanary does not tell anyone
           # about a pre-release; the promote workflow makes it the latest release 3 days later.
-          gh release create "v$VERSION" artifacts/* --title "Livecanary $VERSION" --notes-file "$notes" --prerelease
+          # The tag goes on the commit that was built and checked, even if main has moved on since.
+          gh release create "v$VERSION" artifacts/* --target "$GITHUB_SHA" --title "Livecanary $VERSION" --notes-file "$notes" --prerelease

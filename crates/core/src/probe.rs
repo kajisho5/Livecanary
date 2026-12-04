@@ -7,13 +7,29 @@ use chrono::{DateTime, Local};
 use serde_json::Value;
 use std::path::Path;
 
-fn obs_is_running() -> Result<bool, String> {
+/// Whether OBS is running, and when the earliest running OBS started (seconds since 1970), if
+/// the system says.
+fn obs_is_running() -> Result<(bool, Option<u64>), String> {
     let mut system = sysinfo::System::new().map_err(|e| format!("could not list running programs: {e}"))?;
     system.refresh_processes_specifics(sysinfo::ProcessesToUpdate::All, true, sysinfo::ProcessRefreshKind::nothing());
-    Ok(system.processes().values().any(|p| {
-        let name = p.name().to_string_lossy().to_ascii_lowercase();
-        matches!(name.as_str(), "obs64.exe" | "obs32.exe" | "obs.exe" | "obs")
-    }))
+    let obs: Vec<u64> = system
+        .processes()
+        .values()
+        .filter(|p| matches!(p.name().to_string_lossy().to_ascii_lowercase().as_str(), "obs64.exe" | "obs32.exe" | "obs.exe" | "obs"))
+        .map(|p| p.start_time())
+        .collect();
+    Ok((!obs.is_empty(), obs.iter().copied().filter(|&t| t > 0).min()))
+}
+
+/// Whether the newest log in the OBS folder was last written before the running OBS started. Then
+/// it is from an earlier session, and the running OBS writes its log somewhere else (a portable
+/// OBS, or another settings folder).
+pub fn log_older_than(dir: &Path, started: u64) -> bool {
+    let modified = obsconfig::latest_log(dir)
+        .and_then(|path| std::fs::metadata(path).and_then(|m| m.modified()).ok())
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+    // A minute of leeway for the time OBS takes to open its log.
+    modified.is_some_and(|m| m.as_secs() + 60 < started)
 }
 
 /// Reads OBS's own files in `dir` into the sheet.
@@ -75,6 +91,12 @@ pub fn probe_obs_files(sheet: &mut FactSheet, dir: &Path, obs_running: Option<bo
     match profile.as_ref().and_then(|p| p.recording_format.clone()) {
         Some(format) => sheet.confirm("obs.recording_format", format, "RecFormat in the current OBS profile"),
         None => match from_log {
+            // Plain, fragmented and hybrid MP4 (and MOV) files all end the same way: the name does
+            // not say which one OBS wrote.
+            Some(ext) if matches!(ext.as_str(), "mp4" | "mov") => sheet.unknown(
+                "obs.recording_format",
+                &format!("not in the OBS profile, and a .{ext} file name does not say whether it is plain, fragmented or hybrid"),
+            ),
             Some(ext) => sheet.confirm("obs.recording_format", ext, "file name of the newest recording in the OBS log"),
             None => sheet.unknown("obs.recording_format", "not in the OBS profile, and no recording in the newest log"),
         },
@@ -115,9 +137,11 @@ pub enum Depth {
 fn carry_over(sheet: &mut FactSheet, previous: &FactSheet, depth: Depth) {
     // System facts read on a full look only (Windows Update, power, the route to the internet)
     // are kept until the next full look, so a lighter look does not lose what it did not read.
+    // A full look reads them all again: what it did not set (no unclean restart this week, no
+    // Wi-Fi any more) is not taken from before.
     for (key, fact) in &previous.facts {
         let system = key.starts_with("os.") || key.starts_with("power.") || key.starts_with("network.");
-        if system && !sheet.facts.contains_key(key) {
+        if depth != Depth::Full && system && !sheet.facts.contains_key(key) {
             sheet.facts.insert(key.clone(), fact.clone());
         }
     }
@@ -148,19 +172,27 @@ pub fn take(now: DateTime<Local>) -> (FactSheet, Option<ObsLog>) {
 pub fn take_with(now: DateTime<Local>, depth: Depth, previous: Option<&FactSheet>) -> (FactSheet, Option<ObsLog>) {
     let depth = if previous.is_some() { depth } else { Depth::Full };
     let mut sheet = FactSheet::new(crate::osprobe::os_name(), &now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
-    let running = match obs_is_running() {
-        Ok(running) => {
+    let (running, started) = match obs_is_running() {
+        Ok((running, started)) => {
             sheet.confirm("obs.running", running, "looked for the OBS process");
-            Some(running)
+            (Some(running), started)
         }
         Err(why) => {
             sheet.unknown("obs.running", &why);
-            None
+            (None, None)
         }
     };
 
     let log = match obsconfig::config_dir().filter(|d| d.is_dir()) {
-        Some(dir) => probe_obs_files(&mut sheet, &dir, running),
+        Some(dir) => {
+            let log = probe_obs_files(&mut sheet, &dir, running);
+            if running == Some(true) && started.is_some_and(|t| log_older_than(&dir, t)) {
+                for key in ["obs.streaming", "obs.recording"] {
+                    sheet.unknown(key, "the newest OBS log is older than the running OBS, so it is not this session's log");
+                }
+            }
+            log
+        }
         None => {
             for key in ["obs.version", "obs.streaming", "obs.plugins", "obs.recording_format"] {
                 sheet.unknown(key, "the OBS settings folder was not found");

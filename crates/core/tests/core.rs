@@ -495,7 +495,7 @@ fn reads_the_windows_device_list() {
     // PowerShell prints a single object, not a list, when there is only one device.
     let one = windows::parse_pnp_devices(r#"{"FriendlyName":"Orbit Cam S","Class":"Camera","InstanceId":"X","Status":"OK"}"#).unwrap();
     assert_eq!(one.len(), 1);
-    assert!(windows::parse_pnp_devices("").unwrap().is_empty());
+    assert!(windows::parse_pnp_devices("").is_err(), "no output is a list that was not read");
     assert!(windows::parse_pnp_devices("not json").is_err());
 }
 
@@ -1266,4 +1266,107 @@ fn a_waiting_restart_and_unclean_restarts_are_read_and_errors_stay_unknown() {
     for key in ["network.default_route_wifi", "os.update_restart_pending", "os.unclean_restarts_7d"] {
         assert_eq!(sheet.facts[key].how, "powershell.exe exited with 1");
     }
+}
+
+// ---- Found in the review after 1.0.2 -------------------------------------------------------
+
+fn lost_device_log(times: usize) -> obslog::ObsLog {
+    let event = obslog::LogEvent { time: "12:00:00".into(), kind: LogEventKind::DeviceNotFound, detail: "Orbit Cam S".into() };
+    obslog::ObsLog { events: vec![event; times], ..Default::default() }
+}
+
+#[test]
+fn a_look_that_could_not_read_the_log_does_not_bring_old_lines_back() {
+    let mut monitor = Monitor::default();
+    let mut sheet = windows_sheet();
+    sheet.confirm("obs.log_file", "2026-12-04 09-00-00.txt", "test");
+    let log = lost_device_log(1);
+    monitor.observe(&sheet, Some(&log), noon(), &[]);
+
+    // The log could not be read once: no log and no file name.
+    let mut unread = windows_sheet();
+    unread.unknown("obs.log_file", "could not be read");
+    assert!(monitor.observe(&unread, None, noon() + Duration::seconds(5), &[]).is_empty());
+
+    // Read again: the line seen before is not new.
+    assert!(monitor.observe(&sheet, Some(&log), noon() + Duration::seconds(10), &[]).is_empty());
+}
+
+#[test]
+fn a_storm_of_the_same_log_line_is_one_event() {
+    let mut monitor = Monitor::default();
+    let mut sheet = windows_sheet();
+    sheet.confirm("obs.log_file", "2026-12-04 09-00-00.txt", "test");
+    monitor.observe(&sheet, Some(&lost_device_log(0)), noon(), &[]);
+    let mut history = monitor.observe(&sheet, Some(&lost_device_log(500)), noon() + Duration::seconds(5), &[]);
+    assert_eq!(history.len(), 1);
+    history.extend(monitor.observe(&sheet, Some(&lost_device_log(900)), noon() + Duration::minutes(5), &history));
+    assert_eq!(history.len(), 1, "again within 10 minutes: the same event");
+    history.extend(monitor.observe(&sheet, Some(&lost_device_log(901)), noon() + Duration::minutes(20), &history));
+    assert_eq!(history.len(), 2, "after 10 minutes it is recorded again");
+}
+
+#[test]
+fn a_full_look_does_not_keep_system_facts_it_no_longer_finds() {
+    let mut previous = windows_sheet();
+    previous.confirm("network.default_route_wifi", true, "test");
+    previous.confirm("os.unclean_restart_times", json!(["2026-12-01 03:00"]), "test");
+    let (sheet, _) = probe::take_with(noon(), probe::Depth::Full, Some(&previous));
+    // On a real Windows machine the full look reads these again and may set them itself; what it
+    // sets is its own reading, never the fact from before.
+    for key in ["os.unclean_restart_times", "network.default_route_wifi"] {
+        assert!(sheet.facts.get(key).is_none_or(|f| f.how != "test"), "{key} was carried over");
+    }
+}
+
+#[test]
+fn a_log_older_than_the_running_obs_is_not_this_session() {
+    let dir = std::env::temp_dir().join(format!("livecanary-test-old-log-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("logs")).unwrap();
+    let path = dir.join("logs/2026-11-01 09-00-00.txt");
+    std::fs::write(&path, "old").unwrap();
+    let written = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&path).unwrap().set_modified(written).unwrap();
+    let written = written.duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert!(probe::log_older_than(&dir, written + 600), "OBS started 10 minutes after the log was last written");
+    assert!(!probe::log_older_than(&dir, written + 30), "within the minute OBS takes to open its log");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_recording_named_mp4_does_not_say_which_mp4() {
+    let dir = std::env::temp_dir().join(format!("livecanary-test-mp4-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("logs")).unwrap();
+    std::fs::write(dir.join("logs/2026-12-04 09-00-00.txt"), "12:00:00.000: ==== Recording Start ===============================================\n12:00:00.000: [ffmpeg muxer: 'adv_file_output'] Writing file 'C:/Videos/show.mp4'...\n").unwrap();
+    let mut sheet = FactSheet::new("windows", "t");
+    probe::probe_obs_files(&mut sheet, &dir, Some(true));
+    assert_eq!(sheet.facts["obs.recording_format"].status, Status::Unknown);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn audio_settings_that_could_not_be_read_now_are_not_called_the_same() {
+    use livecanary_core::facts::AudioEndpoint;
+    let endpoint = |enhancements: Fact| AudioEndpoint {
+        name: "Speakers (Nimbus Audio 8)".into(),
+        flow: "playback".into(),
+        enhancements,
+        exclusive: Fact::confirmed("off", "test"),
+        used_by_obs: true,
+    };
+    let mut baseline = windows_sheet();
+    baseline.audio = vec![endpoint(Fact::confirmed("off", "test"))];
+    baseline.audio_status = Some(Fact::confirmed(true, "test"));
+
+    let mut now = baseline.clone();
+    now.audio = vec![endpoint(Fact::not_known("could not be read"))];
+    assert_eq!(snapshot::not_compared(&baseline, &now), 1);
+
+    let mut now = baseline.clone();
+    now.audio.clear();
+    now.audio_status = Some(Fact::not_known("COM could not be started"));
+    assert_eq!(snapshot::not_compared(&baseline, &now), 2);
+    assert_eq!(snapshot::not_compared(&baseline, &baseline), 0);
 }

@@ -49,8 +49,12 @@ pub struct Report {
     pub generated_at: String,
     pub os: String,
     pub obs_running: bool,
+    /// False when the running programs could not be read: `obs_running` is then not a finding.
+    pub obs_running_known: bool,
     pub obs_version: Option<String>,
     pub live: bool,
+    /// False when whether a stream is live could not be read: `live` is then not a finding.
+    pub live_known: bool,
     pub recording: bool,
     pub rows: Vec<Row>,
     /// Devices the OBS log names as sources, then the rest.
@@ -249,8 +253,10 @@ pub fn build(sheet: &FactSheet, rules: &[Rule], baseline: Option<&FactSheet>, ev
         generated_at: sheet.taken_at.clone(),
         os: sheet.os.clone(),
         obs_running,
+        obs_running_known: sheet.get_bool("obs.running").is_some(),
         obs_version: sheet.get_str("obs.version").map(str::to_string),
         live: sheet.get_bool("obs.streaming").unwrap_or(false),
+        live_known: sheet.get_bool("obs.streaming").is_some(),
         recording: sheet.get_bool("obs.recording").unwrap_or(false),
         rows,
         devices,

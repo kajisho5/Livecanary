@@ -113,8 +113,10 @@ fn probe_devices(sheet: &mut FactSheet) {
     devices.sort_by(|a, b| a.id.cmp(&b.id));
     devices.dedup_by(|a, b| a.id == b.id);
     sheet.devices = devices;
-    sheet.devices_status = Some(if read.is_empty() {
-        Fact { value: Value::Null, status: Status::Unknown, how: failed.join("; ") }
+    // A list with a part missing is not the list: the cameras of a section that could not be read
+    // would look as if they had dropped out.
+    sheet.devices_status = Some(if !failed.is_empty() {
+        Fact { value: Value::Null, status: Status::Unknown, how: format!("not every part of the list could be read: {}", failed.join("; ")) }
     } else {
         Fact { value: Value::Bool(true), status: Status::Confirmed, how: format!("system_profiler {} (read-only)", read.join(", ")) }
     });

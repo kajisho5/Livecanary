@@ -47,7 +47,7 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 
 ## 何を見ているか
 
-ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 1.0.2 のルールは次のもので全部です（ファイルは13。うち3つがUSBの省電力の点検です）。
+ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 1.0.3 のルールは次のもので全部です（ファイルは13。うち3つがUSBの省電力の点検です）。
 
 - **USBの省電力（セレクティブ サスペンド）が有効。** Windows。使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます。根拠：[Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
 - **同じ点検（電源オプションにこの設定が表示されないPC）。** Windows。設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
@@ -60,7 +60,7 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 - **Wi-Fiでインターネットにつないでいる。** Windows。OBSのヘルプには、Wi-Fiは配信には不安定なことがあり、有線でつなぐことをすすめると書いてあります。Windowsが優先する既定のルートと、そのルートが通るアダプターの種類を見ます。根拠：[OBSのヘルプ](https://obsproject.com/kb/stream-connection-troubleshooting)、[Microsoft](https://learn.microsoft.com/windows-server/networking/technologies/network-subsystem/net-sub-interface-metric)
 - **更新を終えるための再起動を、Windowsが待っている。** Windows。Microsoftによると、Windowsは更新を入れたあと、アクティブ時間の外で自動的に再起動しようとします。根拠：[Microsoft](https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-isysteminformation-get_rebootrequired)、[Microsoft](https://learn.microsoft.com/windows/deployment/update/waas-restart)
 - **前回の配信で、OBSがフレームを落とした**（「予兆」に出します）。WindowsとmacOS。配信が終わったときにOBSがログに書く行から読みます。OBSのヘルプによると、フレームが落ちるのは、サーバーとの接続が安定していないか、ビットレートに追いつけていないときです。根拠：[OBSのヘルプ](https://obsproject.com/kb/stream-connection-troubleshooting)
-- **この7日の間に、PCがきれいに終了しないまま再起動した**（「予兆」に出します）。Windows。システムのログのイベント41（Kernel-Power）から読みます。Microsoftによると、応答が止まった、クラッシュした、思いがけず電源が切れた、のどれかで起きることがあります。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart)
+- **この7日の間に、PCがきれいに終了しないまま再起動した**（「予兆」に出します）。Windows。システムのログのイベント41（Kernel-Power）から読みます。Microsoftによると、システムの応答が止まった、クラッシュした、または思いがけず電源が切れた場合に起きることがあります。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/windows-client/performance/event-id-41-restart)
 
 OBSのヘルプのページには、まだ作っている途中だと書いてあります。
 
@@ -89,7 +89,7 @@ macOSでいま当てはまる設定のルールはMP4の1つだけです。異�
 
 ## 入れ方
 
-[リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。新しいバージョンはまず「プレリリース」として出し、3日後に「最新」にします。Livecanary が知らせるのは「最新」だけです。古いバージョンの上から入れても、Livecanary のフォルダの中身（設定、基準、記録）はそのまま残ります（GitHubのWindowsとmacOSのマシンで、実際のインストーラーで確かめました）。
+[リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。新しいバージョンはまず「プレリリース」として出し、3日後に「最新」にします。Livecanary が知らせるのは「最新」だけです。古いバージョンの上から入れても、Livecanary のフォルダーの中身（設定、基準、記録）はそのまま残ります（GitHubのWindowsとmacOSのマシンで、実際のインストーラーで確かめました）。
 
 - Windows（64ビット）：`Livecanary_<バージョン>_x64-setup.exe`
 - macOS（AppleシリコンとIntel）：`Livecanary_<バージョン>_universal.dmg`。バージョン 0.8.1 までのMac用はAppleシリコンだけのもので、名前は `Livecanary_<バージョン>_aarch64.dmg` です
@@ -105,7 +105,7 @@ Linux用はありません。
 
 ## いまの状態
 
-**バージョン 1.0.2 です。実際の配信PCでは、まだ試していません。** 頼りにする前に読んでください。
+**バージョン 1.0.3 です。実際の配信PCでは、まだ試していません。** 頼りにする前に読んでください。
 
 確かめたこと
 
@@ -188,7 +188,7 @@ Livecanary は配信PCのための3つのソフトの1つです。3つは同じ�
 
 | ソフト | 役目 | 状態 |
 |---|---|---|
-| **Livecanary** | PCとOBSを読み取って知らせる | バージョン 1.0.2 |
+| **Livecanary** | PCとOBSを読み取って知らせる | バージョン 1.0.3 |
 | [Livecarrier](https://github.com/kajisho5/Livecarrier) | 配信の送出だけをする | 設計の段階。まだ配っていません |
 | [Livenest](https://github.com/kajisho5/Livenest) | 配信用のPCの設定を、項目ごとに確かめて整える | 設計の段階。まだ配っていません |
 

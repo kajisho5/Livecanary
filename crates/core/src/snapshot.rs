@@ -97,7 +97,27 @@ fn pair_devices<'a>(was: &'a [Device], now: &'a [Device]) -> (Vec<(&'a Device, &
 pub fn not_compared(baseline: &FactSheet, current: &FactSheet) -> usize {
     let facts = COMPARED.iter().filter(|(key, _, _)| baseline.get(key).is_some() && current.get(key).is_none()).count();
     let devices = usize::from(listed(baseline) && !listed(current));
-    facts + devices
+    facts + devices + audio_not_compared(baseline, current)
+}
+
+/// Audio settings confirmed in the baseline that cannot be compared now: all of them when the
+/// audio devices could not be read now, otherwise each one that the same device does not give now.
+/// A device that is gone is a device change, not a setting that was not read.
+fn audio_not_compared(baseline: &FactSheet, current: &FactSheet) -> usize {
+    let read = |sheet: &FactSheet| sheet.audio_status.as_ref().is_some_and(|f| f.status == crate::facts::Status::Confirmed);
+    let settings = |e: &crate::facts::AudioEndpoint| [e.enhancements.get_str().is_some(), e.exclusive.get_str().is_some()];
+    if !read(baseline) {
+        return 0;
+    }
+    if !read(current) {
+        return baseline.audio.iter().map(|e| settings(e).iter().filter(|&&b| b).count()).sum();
+    }
+    baseline
+        .audio
+        .iter()
+        .filter_map(|old| current.audio.iter().find(|e| e.name == old.name && e.flow == old.flow).map(|new| (old, new)))
+        .map(|(old, new)| settings(old).iter().zip(settings(new)).filter(|(was, now)| **was && !*now).count())
+        .sum()
 }
 
 pub fn diff(baseline: &FactSheet, current: &FactSheet) -> Vec<Change> {

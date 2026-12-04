@@ -82,7 +82,12 @@ export function Chip({ children, tone }: { children: ReactNode; tone?: "amber" |
       : tone === "red"
         ? "bg-red text-on-red font-semibold"
         : "text-ink shadow-[inset_0_0_0_1px_var(--color-edge)]";
-  return <span className={`max-w-full truncate rounded-full px-2.5 py-[5px] text-[13px] ${look}`}>{children}</span>;
+  // Cut short when too long: the whole text is in the tooltip.
+  return (
+    <span title={typeof children === "string" ? children : undefined} className={`max-w-full truncate rounded-full px-2.5 py-[5px] text-[13px] ${look}`}>
+      {children}
+    </span>
+  );
 }
 
 /** The big line at the top of a screen: what is going on, in one sentence. */

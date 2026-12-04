@@ -207,7 +207,8 @@ fn tick(app: &AppHandle) {
     let now = Local::now();
     let (depth, previous) = {
         let mut inner = lock(&shared);
-        let live = inner.report.as_ref().is_some_and(|r| r.live);
+        // Not known counts as live: devices are then listed at the slower rate.
+        let live = inner.on_air != OnAir::No;
         let every = if live { DEVICES_EVERY_TICKS_LIVE } else { DEVICES_EVERY_TICKS };
         let depth = if inner.ticks.is_multiple_of(FULL_EVERY_TICKS) {
             Depth::Full
@@ -405,7 +406,8 @@ struct SelfReport {
 fn get_self(shared: tauri::State<Shared>) -> SelfReport {
     let inner = lock(&shared);
     let crashes = crash::list(&inner.dir);
-    let on_air = inner.report.as_ref().is_some_and(|r| r.live || r.recording);
+    // Not known counts as on air: Livecanary's own notices wait.
+    let on_air = inner.on_air != OnAir::No;
     SelfReport {
         check: selfcheck::build(&inner.health, Local::now()),
         notices: selfcheck::notices(&inner.health, crash::unseen(&crashes, inner.seen.crash.as_deref()), on_air),

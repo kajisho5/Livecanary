@@ -25,7 +25,8 @@ pub fn latest_log(dir: &Path) -> Option<PathBuf> {
     let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
     for entry in fs::read_dir(dir.join("logs")).ok()?.flatten() {
         let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("txt") {
+        // A link is not followed: it could point at any file, such as the stream key's.
+        if path.extension().and_then(|e| e.to_str()) != Some("txt") || entry.file_type().is_ok_and(|t| t.is_symlink()) {
             continue;
         }
         let Ok(modified) = entry.metadata().and_then(|m| m.modified()) else { continue };

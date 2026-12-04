@@ -4,6 +4,7 @@ const words = {
   obsNotRunning: { en: "OBS is not running", ja: "OBSは起動していません" },
   live: { en: "Live", ja: "配信中" },
   notLive: { en: "Not live", ja: "配信していません" },
+  liveNotKnown: { en: "Live or not: not known", ja: "配信中か分かりません" },
   howToFix: { en: "How to fix", ja: "直し方を見る" },
   openSettings: { en: "Open settings", ja: "設定を開く" },
   source: { en: "Source", ja: "根拠" },
@@ -164,7 +165,7 @@ const words = {
   waitOnAir: { en: "Not while you are live or recording.", ja: "配信中と録画中は確認しません。" },
   waitOnAirNotKnown: {
     en: "Not now: whether you are live or recording could not be read.",
-    ja: "配信中かどうかを読み取れていないので、いまは確認しません。",
+    ja: "配信中か録画中かを読み取れていないので、いまは確認しません。",
   },
   waitSettingsCopy: {
     en: "Not until the settings are reviewed (see the self-check).",

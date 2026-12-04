@@ -107,7 +107,7 @@ export const w = {
   noLinux: { en: "There is no build for Linux.", ja: "Linux用はありません。" },
   source: { en: "Source code on GitHub", ja: "GitHubのソースコード" },
   notObs: {
-    en: "Livecanary is a third-party tool. It is not made, endorsed or affiliated with the OBS Project. “OBS” and “OBS Studio” are names of the OBS Project's software.",
+    en: "Livecanary is a third-party tool. It is not made by, endorsed by or affiliated with the OBS Project. “OBS” and “OBS Studio” are names of the OBS Project's software.",
     ja: "Livecanary は第三者が作ったツールです。OBS Project が作ったものではなく、公認も提携もありません。「OBS」と「OBS Studio」は、OBS Project のソフトの名前です。",
   },
   license: { en: "MIT License", ja: "MITライセンス" },

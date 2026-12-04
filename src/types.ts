@@ -56,8 +56,12 @@ export type Report = {
   generated_at: string;
   os: string;
   obs_running: boolean;
+  /** False when the running programs could not be read. */
+  obs_running_known: boolean;
   obs_version: string | null;
   live: boolean;
+  /** False when whether a stream is live could not be read. */
+  live_known: boolean;
   recording: boolean;
   rows: Row[];
   devices: Device[];
