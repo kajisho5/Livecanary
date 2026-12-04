@@ -147,9 +147,9 @@ fn tick(app: &AppHandle) {
         let now = Local::now();
         let live = inner.report.as_ref().is_some_and(|r| r.live);
         let every = if live { DEVICES_EVERY_TICKS_LIVE } else { DEVICES_EVERY_TICKS };
-        let depth = if inner.ticks % FULL_EVERY_TICKS == 0 {
+        let depth = if inner.ticks.is_multiple_of(FULL_EVERY_TICKS) {
             Depth::Full
-        } else if inner.ticks % every == 0 {
+        } else if inner.ticks.is_multiple_of(every) {
             Depth::Devices
         } else {
             Depth::Log
