@@ -1,12 +1,33 @@
 @import "tailwindcss";
 /* The app's parts are drawn on the page, so their classes are needed too. */
 @source "../../src";
+/* The page uses two weights: 400 and 600 (font-semibold). The Japanese font is loaded by the
+   page that needs it (fonts-ja.css, fonts-en.css), so that each page's stylesheet stays small. */
 @import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
 @import "@fontsource/ibm-plex-sans/600.css";
-@import "@fontsource/ibm-plex-sans-jp/400.css";
-@import "@fontsource/ibm-plex-sans-jp/500.css";
-@import "@fontsource/ibm-plex-sans-jp/600.css";
+
+/* Until IBM Plex Sans arrives, Latin text is drawn in Arial resized to IBM Plex Sans, so that the
+   text keeps its width and height when the font swaps in, and nothing next to it moves.
+   The values come from the font files: the width of this page's text in each font, and IBM Plex
+   Sans's ascent and descent (Liberation Sans has Arial's widths). */
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  src: local("Arial"), local("ArialMT"), local("Liberation Sans");
+  font-weight: 400;
+  size-adjust: 100.14%;
+  ascent-override: 102.36%;
+  descent-override: 27.46%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "IBM Plex Sans Fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold");
+  font-weight: 600;
+  size-adjust: 96.66%;
+  ascent-override: 106.04%;
+  descent-override: 28.45%;
+  line-gap-override: 0%;
+}
 
 /* The values in DESIGN.md, the same as the app's src/index.css. */
 @theme {
@@ -21,7 +42,7 @@
   --color-on-amber: #1b1300;
   --color-red: #ff4d4d;
   --color-on-red: #ffffff;
-  --font-sans: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans Fallback", "IBM Plex Sans JP", system-ui, sans-serif;
 }
 
 body {

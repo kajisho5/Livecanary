@@ -1,0 +1,4 @@
+/* The Japanese page: IBM Plex Sans JP in the two weights the page uses. The browser fetches only
+   the parts of the font that hold characters on the page. */
+@import "@fontsource/ibm-plex-sans-jp/400.css";
+@import "@fontsource/ibm-plex-sans-jp/600.css";

@@ -24,6 +24,8 @@ const image = new URL(`${base}og-${lang}.png`, Astro.site).href;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Dark from the first frame: without this the browser shows a white page until the stylesheet arrives. -->
+    <meta name="color-scheme" content="dark" />
     <title>{title}</title>
     <meta name="description" content={w.lead[lang]} />
     <link rel="canonical" href={here} />
