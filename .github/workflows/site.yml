@@ -6,9 +6,10 @@ name: site
 on:
   push:
     branches: [main]
-    paths: ["site/**", "src/**", ".github/workflows/site.yml"]
+    # package.json: the page names the app's version.
+    paths: ["site/**", "src/**", "package.json", ".github/workflows/site.yml"]
   pull_request:
-    paths: ["site/**", "src/**", ".github/workflows/site.yml"]
+    paths: ["site/**", "src/**", "package.json", ".github/workflows/site.yml"]
   workflow_dispatch:
 
 permissions:
