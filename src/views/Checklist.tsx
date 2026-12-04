@@ -106,6 +106,7 @@ export function Checklist({
   report,
   load,
   notices,
+  update,
   go,
   onSaveBaseline,
 }: {
@@ -115,6 +116,8 @@ export function Checklist({
   load: LoadView | null;
   /** Things about Livecanary itself. Each is one more stop, put first on the line. */
   notices: Notice[];
+  /** The line about new versions above the checklist, if there is one. */
+  update?: ReactNode;
   go: (v: View) => void;
   onSaveBaseline: () => void;
 }) {
@@ -129,7 +132,8 @@ export function Checklist({
     <div className="flex min-h-full flex-col">
       <TopBar right={<div className={`text-sm whitespace-nowrap ${report.live ? "font-semibold text-red" : "text-mute"}`}>{liveText}</div>} />
 
-      <main className="flex grow flex-col gap-[22px] px-5 pt-2 pb-4">
+      {update}
+      <main className={`flex grow flex-col gap-[22px] px-5 pb-4 ${update ? "pt-5" : "pt-2"}`}>
         <Hero tone={state === "alert" ? "red" : "ink"} sub={calm ? `${t(lang, "checkedAt")} ${clock(report.generated_at)}` : undefined}>
           {headline(lang, state, toCheck)}
         </Hero>

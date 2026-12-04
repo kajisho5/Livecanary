@@ -94,6 +94,33 @@ export type Settings = {
   language_chosen: boolean;
   show_alerts_while_live: boolean;
   autostart: boolean;
+  /** Whether Livecanary may ask GitHub once a day for a new version. Nothing is asked until "allowed". */
+  updates: Consent;
+};
+
+/** New versions. See crates/core/src/release.rs and update.rs. */
+export type Consent = "not_asked" | "allowed" | "off";
+export type Os = "windows" | "macos" | "other";
+export type Release = { version: string; published: string; page: string; file: string | null };
+export type Outcome =
+  | { kind: "not_yet" }
+  | { kind: "up_to_date" }
+  | { kind: "newer"; release: Release; major: boolean }
+  | { kind: "none_published" }
+  | { kind: "failed"; why: string };
+export type WhyWait = "not_allowed" | "on_air" | "on_air_not_known" | "settings_from_copy" | "too_soon";
+export type UpdateView = {
+  consent: Consent;
+  current: string;
+  os: Os;
+  looking: boolean;
+  /** When GitHub was last asked. */
+  last_at: string | null;
+  outcome: Outcome;
+  /** Live, recording, or not known: nothing about updates appears on the checklist. */
+  quiet: boolean;
+  /** Why "Look now" cannot ask now. */
+  wait: WhyWait | null;
 };
 
 /** One moment on the graphs. `null` means the number is not known for that moment. See crates/core/src/load.rs. */

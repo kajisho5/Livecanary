@@ -9,7 +9,7 @@
 
 <p align="center"><b>A read-only canary for your streaming PC.</b><br>
 It sits in the tray, reads OBS Studio and the PC it runs on, and points at the things that tend to go wrong before the show.<br>
-It never changes a setting, never connects to the network, and never reads your stream key.</p>
+It never changes a setting, never sends anything about your PC, and never reads your stream key.</p>
 
 <p align="center">
   <a href="https://github.com/kajisho5/Livecanary/releases"><b>Download</b></a> ·
@@ -129,10 +129,13 @@ your line can carry. Livecanary does not judge these numbers as high or low.
 
 - **It never changes a setting** in OBS or on the PC. It shows the steps and can open the right
   settings screen; you make the change. The only things it writes are its own files in its own
-  data folder (settings, baseline, timeline, `status.json`, a copy of each of the first three,
-  and its crash records) and its own start-with-the-PC entry, which you can turn off in Settings.
-- **It never connects to the network.** Nothing about your PC is sent anywhere. Fonts are inside
-  the app. There is no usage reporting and no update check.
+  data folder (settings, baseline, timeline, the answer of the last update check, `status.json`, a
+  copy of each of the first four, and its crash records) and its own start-with-the-PC entry, which you can turn off in Settings.
+- **It sends nothing about your PC.** Its only connection, once you allow it, is to ask GitHub
+  once a day whether there is a newer version, never while you are live or recording. GitHub sees
+  your IP address, as it does for any web page. It downloads no update: you install a new version
+  yourself from the release page. Fonts are inside the app. There is no usage reporting. You can
+  turn the check off in Settings.
 - **It never reads your stream key.** The OBS file that holds it (`service.json`) is never opened.
 - **It never opens your devices.** For capture and audio devices it reads names, driver
   information and stored settings only. No video or audio stream is opened, so it cannot fight
@@ -142,7 +145,10 @@ your line can carry. Livecanary does not judge these numbers as high or low.
 ## Install
 
 Get the installer from the [Releases page](https://github.com/kajisho5/Livecanary/releases).
-The newest version is at the top. All versions so far are marked as pre-releases.
+The newest version is at the top. A new version is first published as a pre-release and becomes
+the latest release 3 days later. Livecanary tells you only about the latest release. Installing a
+new version over the old one keeps your settings, baseline and timeline (checked with the real
+installers on GitHub's Windows and macOS machines).
 
 - Windows (64-bit): `Livecanary_<version>_x64-setup.exe`
 - macOS (Apple silicon): `Livecanary_<version>_aarch64.dmg`

@@ -117,6 +117,56 @@ const words = {
     ja: "このPCでは、OSが出す数からLivecanaryがメモリの値を計算しています。そのため、おおよその値です。",
   },
   kept30min: { en: "Kept for 30 minutes", ja: "30分だけ残します" },
+  updates: { en: "Updates", ja: "更新" },
+  checkUpdates: { en: "Look for new versions", ja: "新しいバージョンを確認する" },
+  checkUpdatesSub: {
+    en: "Once a day, and never while you are live or recording. Livecanary asks GitHub only whether there is a newer version, and downloads no update. GitHub sees this PC's IP address, as it does for any web page. Nothing about this PC is sent.",
+    ja: "1日1回です。配信中と録画中は確認しません。GitHubに新しいバージョンがあるかを聞くだけで、更新のファイルは受け取りません。ふつうのWebページと同じく、このPCのIPアドレスがGitHubに伝わります。PCの情報は送りません。",
+  },
+  checkNow: { en: "Look now", ja: "いま確認する" },
+  looking: { en: "Asking GitHub…", ja: "GitHubに問い合わせています…" },
+  firstTitle: { en: "Livecanary can now look for new versions", ja: "新しいバージョンを確認できるようになりました" },
+  firstSub: {
+    en: "Once a day it asks GitHub whether there is a newer version. Never while you are live or recording. It downloads no update. Nothing has been asked yet.",
+    ja: "1日1回、新しいバージョンがあるかをGitHubに問い合わせます。配信中と録画中は問い合わせません。更新のファイルは受け取りません。まだ一度も問い合わせていません。",
+  },
+  allow: { en: "Allow", ja: "許可する" },
+  turnOff: { en: "Turn off", ja: "オフにする" },
+  seeUpdate: { en: "See update", ja: "内容を見る" },
+  howToInstall: { en: "How to install it", ja: "入れ方" },
+  step1: {
+    en: "Open the release page and download the installer for this PC:",
+    ja: "公開ページを開いて、このPC用のインストーラーを受け取ります。",
+  },
+  step2: { en: "Quit Livecanary from its tray icon.", ja: "トレイのアイコンから Livecanary を終了します。" },
+  step3Windows: {
+    en: "Open the installer. Your settings, baseline and timeline stay as they are.",
+    ja: "インストーラーを開いて入れます。設定、基準、記録はそのまま残ります。",
+  },
+  step3Mac: {
+    en: "Open the .dmg and replace Livecanary in Applications. Your settings, baseline and timeline stay as they are.",
+    ja: ".dmg を開いて、Livecanary を「アプリケーション」へ入れ替えます。設定、基準、記録はそのまま残ります。",
+  },
+  openRelease: { en: "Open the release page", ja: "公開ページを開く" },
+  releaseNotes: {
+    en: "What changed is in the release notes on that page (in English).",
+    ja: "変わることは、公開ページのリリースノートに書いてあります（英語）。",
+  },
+  majorNote: {
+    en: "This is a major version. It can change how things work. Read the release notes before you install it.",
+    ja: "メジャーバージョンです。動きが大きく変わることがあります。入れる前にリリースノートを読んでください。",
+  },
+  nothingSent: { en: "Nothing about this PC is sent", ja: "PCの情報は送りません" },
+  noDownload: { en: "Downloads no update", ja: "更新のファイルは受け取りません" },
+  waitOnAir: { en: "Not while you are live or recording.", ja: "配信中と録画中は確認しません。" },
+  waitOnAirNotKnown: {
+    en: "Not now: whether you are live or recording could not be read.",
+    ja: "配信中かどうかを読み取れていないので、いまは確認しません。",
+  },
+  waitSettingsCopy: {
+    en: "Not until the settings are reviewed (see the self-check).",
+    ja: "設定を確かめるまでは確認しません（自己点検を見てください）。",
+  },
 } as const;
 
 export type Word = keyof typeof words;

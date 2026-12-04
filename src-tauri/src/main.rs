@@ -9,12 +9,14 @@ use livecanary_core::load::{Load, LoadView};
 use livecanary_core::monitor::Monitor;
 use livecanary_core::osprobe::load::{LoadReader, MEMORY_APPROXIMATE};
 use livecanary_core::probe::{self, Depth};
+use livecanary_core::release::{self, Looked, Os, Outcome};
 use livecanary_core::report::{self, Report, State};
 use livecanary_core::rules::{self, Rule};
 use livecanary_core::selfcheck::{self, Notice, SelfCheck};
 use livecanary_core::statusfile::{self, WriteLog};
 use livecanary_core::store::{self, FileState};
 use livecanary_core::timeline::{self, Event};
+use livecanary_core::update::{self, Consent, Look, LookInputs, OnAir, Why};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -40,6 +42,7 @@ const SETTINGS_FORMAT: u32 = 1;
 const BASELINE_FORMAT: u32 = 1;
 const TIMELINE_FORMAT: u32 = 1;
 const SEEN_FORMAT: u32 = 1;
+const UPDATES_FORMAT: u32 = 1;
 
 /// Making the window can fail for a while: on Windows, when an earlier Livecanary was ended
 /// by force, its window processes (WebView2) stay for some tens of seconds and hold the
@@ -68,11 +71,15 @@ struct Settings {
     language_chosen: bool,
     show_alerts_while_live: bool,
     autostart: bool,
+    /// Whether Livecanary may ask GitHub once a day for a new version. Nothing is asked until
+    /// the user allows it.
+    #[serde(default)]
+    updates: Consent,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { language: "en".into(), language_chosen: false, show_alerts_while_live: false, autostart: true }
+        Settings { language: "en".into(), language_chosen: false, show_alerts_while_live: false, autostart: true, updates: Consent::NotAsked }
     }
 }
 
@@ -96,6 +103,12 @@ struct Inner {
     /// stream is live (nothing is shown then), and kept in memory only.
     load_reader: LoadReader,
     load: Load,
+    /// Whether a stream is live or being recorded, from the newest look.
+    on_air: OnAir,
+    /// The last question to GitHub about a new version (`updates.json`).
+    looked: Option<Looked>,
+    /// True while a question to GitHub is on its way.
+    looking: bool,
 }
 
 struct Shared(Mutex<Inner>);
@@ -235,11 +248,15 @@ fn tick(app: &AppHandle) {
         let worse = rank(report.state) > before;
         // While a stream is live nothing may appear on screen, unless the user asked for alerts.
         let may_show = !report.live || (report.state == State::Alert && inner.settings.show_alerts_while_live);
+        inner.on_air = update::on_air(&sheet);
         inner.sheet = Some(sheet);
         inner.report = Some(report.clone());
         inner.health.look_failures = 0;
         (report, worse, may_show)
     };
+    if update::may_look(&look_inputs(&lock(&shared))) == Look::Go {
+        start_looking(app);
+    }
 
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         if let Ok(image) = tray_image(report.state) {
@@ -251,6 +268,48 @@ fn tick(app: &AppHandle) {
     if worse && may_show {
         show_window(app);
     }
+}
+
+fn settings_from_copy(health: &selfcheck::Inputs) -> bool {
+    matches!(health.settings, FileState::UsedCopy { .. } | FileState::Newer { used_copy: true, .. })
+}
+
+fn look_inputs(inner: &Inner) -> LookInputs {
+    LookInputs {
+        consent: inner.settings.updates,
+        on_air: inner.on_air,
+        settings_from_copy: settings_from_copy(&inner.health),
+        last_looked: inner.looked.as_ref().and_then(Looked::at_time),
+        now: Local::now(),
+    }
+}
+
+/// Asks GitHub once for the latest version, away from the looking loop, keeps the answer in
+/// `updates.json`, and tells the window. Downloads nothing.
+fn start_looking(app: &AppHandle) {
+    {
+        let shared = app.state::<Shared>();
+        let mut inner = lock(&shared);
+        if inner.looking {
+            return;
+        }
+        inner.looking = true;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let found = std::panic::catch_unwind(|| release::ask(Os::this())).unwrap_or_else(|_| release::Found::Failed { why: "the question stopped unexpectedly".into() });
+        let shared = app.state::<Shared>();
+        {
+            let mut inner = lock(&shared);
+            let looked = Looked { at: Local::now().to_rfc3339(), found };
+            // If it cannot be saved, it is kept in memory and Livecanary asks again after the
+            // next start; the self-check reports the folder.
+            let _ = store::save(&inner.dir.join("updates.json"), UPDATES_FORMAT, &looked);
+            inner.looked = Some(looked);
+            inner.looking = false;
+        }
+        let _ = app.emit("update", ());
+    });
 }
 
 /// One look, kept apart from the rest: if it stops part-way, a record is written (by the hook
@@ -373,6 +432,68 @@ fn export_records(shared: tauri::State<Shared>) -> Result<String, String> {
     Ok(name)
 }
 
+/// What the window shows about new versions.
+#[derive(Serialize)]
+struct UpdateView {
+    consent: Consent,
+    current: String,
+    os: Os,
+    looking: bool,
+    /// When GitHub was last asked.
+    last_at: Option<String>,
+    outcome: Outcome,
+    /// True while a stream is live or being recorded, or while that is not known: the checklist
+    /// then shows nothing about updates.
+    quiet: bool,
+    /// Why "Look now" cannot ask now, if it cannot.
+    wait: Option<Why>,
+}
+
+fn update_view(inner: &Inner) -> UpdateView {
+    let current = semver::Version::parse(env!("CARGO_PKG_VERSION")).expect("the program's own version");
+    UpdateView {
+        consent: inner.settings.updates,
+        current: current.to_string(),
+        os: Os::this(),
+        looking: inner.looking,
+        last_at: inner.looked.as_ref().map(|l| l.at.clone()),
+        outcome: release::outcome(inner.looked.as_ref(), &current),
+        quiet: inner.on_air != OnAir::No,
+        wait: match update::may_look_now(&look_inputs(inner)) {
+            Look::Go => None,
+            Look::Wait(why) => Some(why),
+        },
+    }
+}
+
+#[tauri::command]
+fn get_update(shared: tauri::State<Shared>) -> UpdateView {
+    update_view(&lock(&shared))
+}
+
+/// The user pressed "Look now". Asks only when it is allowed now; the answer arrives as the
+/// "update" event.
+#[tauri::command]
+fn look_now(app: AppHandle, shared: tauri::State<Shared>) -> Result<UpdateView, String> {
+    if let Look::Wait(why) = update::may_look_now(&look_inputs(&lock(&shared))) {
+        return Err(format!("cannot ask now: {why:?}"));
+    }
+    start_looking(&app);
+    Ok(update_view(&lock(&shared)))
+}
+
+/// Opens the release page of the newer version. Only the page GitHub named in its last answer,
+/// and only on Livecanary's own GitHub.
+#[tauri::command]
+fn open_release(shared: tauri::State<Shared>, url: String) -> Result<(), String> {
+    let view = update_view(&lock(&shared));
+    let named = matches!(&view.outcome, Outcome::Newer { release, .. } if release.page == url);
+    if !named || !url.starts_with(release::PAGE_PREFIX) {
+        return Err("that address is not the page of a newer version".to_string());
+    }
+    open_in_browser(&url)
+}
+
 #[tauri::command]
 fn set_settings(app: AppHandle, shared: tauri::State<Shared>, settings: Settings) -> Result<Settings, String> {
     if !matches!(settings.language.as_str(), "en" | "ja") {
@@ -425,22 +546,27 @@ fn open_source(shared: tauri::State<Shared>, url: String) -> Result<(), String> 
     if !known || !url.starts_with("https://") {
         return Err("that address is not a source of any rule".to_string());
     }
+    open_in_browser(&url)
+}
+
+/// Opens an https address in the user's browser.
+fn open_in_browser(url: &str) -> Result<(), String> {
     #[cfg(windows)]
     let mut command = {
         let mut c = std::process::Command::new("rundll32.exe");
-        c.args(["url.dll,FileProtocolHandler", &url]);
+        c.args(["url.dll,FileProtocolHandler", url]);
         c
     };
     #[cfg(target_os = "macos")]
     let mut command = {
         let mut c = std::process::Command::new("open");
-        c.arg(&url);
+        c.arg(url);
         c
     };
     #[cfg(not(any(windows, target_os = "macos")))]
     let mut command = {
         let mut c = std::process::Command::new("xdg-open");
-        c.arg(&url);
+        c.arg(url);
         c
     };
     command.spawn().map(|_| ()).map_err(|e| format!("could not open the browser: {e}"))
@@ -463,7 +589,10 @@ fn main() {
             report_fonts,
             get_crashes,
             mark_crashes_seen,
-            export_records
+            export_records,
+            get_update,
+            look_now,
+            open_release
         ])
         .on_window_event(|window, event| {
             // Closing the window keeps Livecanary in the tray.
@@ -491,6 +620,9 @@ fn main() {
             let baseline = store::load::<FactSheet>(&dir.join("baseline.json"), BASELINE_FORMAT);
             let events = store::load::<Vec<Event>>(&dir.join("timeline.json"), TIMELINE_FORMAT);
             let seen = store::load::<Seen>(&dir.join("seen.json"), SEEN_FORMAT);
+            // The last question about a new version. If it cannot be read, Livecanary only asks
+            // again sooner; it is not shown in the self-check.
+            let looked = store::load::<Looked>(&dir.join("updates.json"), UPDATES_FORMAT).value;
             // The rules are inside the program and are checked when it is built. If they still
             // cannot be read, Livecanary starts without them and says that nothing is judged.
             let rules = std::panic::catch_unwind(rules::bundled).unwrap_or_default();
@@ -530,6 +662,9 @@ fn main() {
                 seen: seen.value.unwrap_or_default(),
                 load_reader: LoadReader::new(),
                 load: Load::new(MEMORY_APPROXIMATE),
+                on_air: OnAir::Unknown,
+                looked,
+                looking: false,
             })));
 
             let open = MenuItem::with_id(app, "open", "Open Livecanary", true, None::<&str>)?;
