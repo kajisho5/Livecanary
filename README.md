@@ -40,13 +40,11 @@ fact that could not be read does not fire, and the window says "could not read",
 
 The window is one checklist with five rows, read from top to bottom:
 
-| Row | What version 0.4.0 tells you |
-|---|---|
-| Devices and drivers | Known problems with this OBS version and these devices. Nothing yet: there are no compatibility rules, so this row always says there is no rule for your devices. It never says "clear" without a rule. |
-| Settings | PC and OBS settings that are risky for a live show. The checks are listed below. |
-| Early signs | Things slowly getting worse. Today that is audio falling behind, read from the OBS log, and nothing else. |
-| Incidents | A device disappearing, or OBS stopping while live, with a clue about which side went first. |
-| Changes | What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements per device (Windows). |
+1. **Devices and drivers.** Known problems with this OBS version and these devices. Nothing yet: there are no compatibility rules, so this row always says there is no rule for your devices. It never says "clear" without a rule.
+2. **Settings.** PC and OBS settings that are risky for a live show. The checks are listed below.
+3. **Early signs.** Things slowly getting worse. Today that is audio falling behind, read from the OBS log, and nothing else.
+4. **Incidents.** A device disappearing, or OBS stopping while live, with a clue about which side went first.
+5. **Changes.** What differs from the baseline you saved (for example, last night's rehearsal): OBS version, plugins, recording format, output mode and reconnect setting; devices and drivers; OS version; USB power saving; sleep timers; audio enhancements per device (Windows).
 
 While a stream is live, nothing appears on screen: only the tray icon changes. You can choose to
 see alerts while live in Settings. Events are kept in a timeline on the PC for 30 days. The
