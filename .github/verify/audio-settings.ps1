@@ -45,6 +45,7 @@ public static class Win {
   [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(IntPtr p, IntPtr a, byte[] b, UIntPtr n, out UIntPtr done);
   [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr p, IntPtr a, byte[] b, UIntPtr n, out UIntPtr done);
 
+  public static uint Pid(IntPtr h) { uint pid; GetWindowThreadProcessId(h, out pid); return pid; }
   public static IntPtr[] Top() {
     var list = new List<IntPtr>();
     EnumWindows((h, l) => { list.Add(h); return true; }, IntPtr.Zero);
@@ -151,7 +152,7 @@ function Find-Top([scriptblock]$match, [string]$what, [int]$seconds = 20) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
     foreach ($h in [Win]::Top()) {
-      if ([Win]::IsWindowVisible($h) -and [Win]::Class($h) -eq '#32770' -and (& $match ([Win]::Text($h)))) { return $h }
+      if ([Win]::IsWindowVisible($h) -and [Win]::Class($h) -eq '#32770' -and (& $match ([Win]::Text($h)) $h)) { return $h }
     }
     Start-Sleep -Milliseconds 300
   }
@@ -285,7 +286,10 @@ function Open-Advanced([int]$tab) {
   $button = Find-Control $sound 'Button' 'Properties'
   if (-not [Win]::IsWindowEnabled($button)) { Dump $sound; Shot 'properties-disabled'; throw "Properties stayed disabled after selecting the first endpoint" }
   [Win]::PostClick($button)
-  $props = Find-Top { param($t) $t -like '*Properties' } 'the endpoint Properties'
+  # Only a window of the Sound dialog's own process: other dialogs can be open on the machine
+  # (for example 'System Properties' about the paging file).
+  $owner = [Win]::Pid($sound)
+  $props = Find-Top { param($t, $h) $t -like '*Properties' -and [Win]::Pid($h) -eq $owner } 'the endpoint Properties'
   Start-Sleep -Seconds 1
   # Pages are made when first shown, so turn the pages until the Advanced one is there.
   $allow = [IntPtr]::Zero
