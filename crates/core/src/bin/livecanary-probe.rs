@@ -1,8 +1,9 @@
 //! Prints what Livecanary can see on this machine, as JSON. Read-only.
 //!
-//! Usage: livecanary-probe [--pretty] [--require <fact>]... [--require-devices]
-//! `--require` makes the command fail unless that fact was confirmed, and `--require-devices`
-//! unless the device list could be read (both are used by the build checks).
+//! Usage: livecanary-probe [--pretty] [--require <fact>]... [--require-devices] [--require-audio-list]
+//! `--require` makes the command fail unless that fact was confirmed, `--require-devices`
+//! unless the device list could be read, and `--require-audio-list` unless the list of audio
+//! endpoints could be read (all are used by the build checks).
 
 use livecanary_core::{probe, report, rules};
 
@@ -26,6 +27,15 @@ fn main() {
             std::process::exit(1);
         }
         eprintln!("device list read: {} device(s)", sheet.devices.len());
+    }
+
+    if args.iter().any(|a| a == "--require-audio-list") {
+        let status = sheet.audio_status.as_ref();
+        if !status.is_some_and(|f| f.status == livecanary_core::facts::Status::Confirmed) {
+            eprintln!("the audio endpoint list was not read: {}", status.map(|f| f.how.as_str()).unwrap_or("not probed"));
+            std::process::exit(1);
+        }
+        eprintln!("audio endpoint list read: {} endpoint(s)", sheet.audio.len());
     }
 
     let missing: Vec<&&String> = required.iter().filter(|key| sheet.get(key.as_str()).is_none()).collect();

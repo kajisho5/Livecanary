@@ -29,6 +29,8 @@ One JSON file per rule. A rule turns confirmed facts into a finding. It is data 
 - `sources`: at least one `https://` address. Required.
 - `checked`: the date you last read the sources. Required. After a year the rule is shown as stale.
 - `open`: optional name of a settings screen. The app keeps its own fixed list of what it can open.
+- `names`: optional name of a fact that holds a list of device names. The names are shown with
+  the finding, so the user can see which devices it is about.
 
 `cargo test -p livecanary-core` rejects a rule that breaks these. New rule files also need a line
 in `BUNDLED` in `crates/core/src/rules.rs`.

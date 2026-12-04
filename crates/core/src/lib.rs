@@ -4,6 +4,7 @@
 //! A fact is either confirmed, with a note on how it was checked, or unknown. Unknown facts are
 //! never guessed.
 
+pub mod audio;
 pub mod facts;
 pub mod monitor;
 pub mod obsconfig;

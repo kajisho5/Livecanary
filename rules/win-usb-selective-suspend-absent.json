@@ -1,0 +1,26 @@
+{
+  "id": "win-usb-selective-suspend-absent",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [
+    {
+      "fact": "power.usb_selective_suspend_present",
+      "op": "eq",
+      "value": false
+    }
+  ],
+  "level": "info",
+  "title": {
+    "en": "The USB power saving check does not apply to this PC",
+    "ja": "USBの省電力の点検は、このPCには当てはまりません"
+  },
+  "message": {
+    "en": "Windows does not list a USB selective suspend setting in this PC's power plan, so there was nothing to check. This is not the same as the setting being off.",
+    "ja": "このPCの電源プランには、USBのセレクティブ サスペンドの設定がありません。そのため、点検するものがありませんでした。設定が無効になっている、という意味ではありません。"
+  },
+  "fix": [],
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/api/powrprof/nf-powrprof-powerenumerate"
+  ],
+  "checked": "2026-12-04"
+}

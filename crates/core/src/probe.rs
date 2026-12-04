@@ -98,6 +98,11 @@ fn carry_over(sheet: &mut FactSheet, previous: &FactSheet, depth: Depth) {
             sheet.facts.insert(key.clone(), fact.clone());
         }
     }
+    if depth != Depth::Full {
+        // Audio settings are read on a full look only.
+        sheet.audio = previous.audio.clone();
+        sheet.audio_status = previous.audio_status.clone();
+    }
     if depth == Depth::Log {
         sheet.devices = previous.devices.clone();
         sheet.devices_status = previous.devices_status.clone();
@@ -150,5 +155,6 @@ pub fn take_with(now: DateTime<Local>, depth: Depth, previous: Option<&FactSheet
     if let Some(log) = &log {
         mark_used_devices(&mut sheet, log);
     }
+    crate::audio::summarize(&mut sheet, log.as_ref());
     (sheet, log)
 }

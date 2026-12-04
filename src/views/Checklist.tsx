@@ -26,6 +26,13 @@ function FindingBody({ finding, lang, go, withTitle }: { finding: Finding; lang:
     <>
       {withTitle && <div className="text-[17px] leading-snug font-semibold">{finding.title[lang]}</div>}
       <Text>{finding.message[lang]}</Text>
+      {finding.names.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {finding.names.map((name) => (
+            <Chip key={name}>{name}</Chip>
+          ))}
+        </div>
+      )}
       <Buttons>
         {finding.fix.length > 0 && <Button onClick={() => go({ name: "fix", finding })}>{t(lang, "howToFix")}</Button>}
         {target && (

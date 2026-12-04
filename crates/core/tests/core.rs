@@ -34,7 +34,9 @@ fn windows_sheet() -> FactSheet {
     sheet.confirm("obs.log_file", "x.txt", "test");
     sheet.confirm("obs.version", "33.0.1", "test");
     sheet.confirm("obs.audio_lag_restarts", 0, "test");
+    sheet.confirm("power.usb_selective_suspend_present", true, "test");
     sheet.confirm("power.usb_selective_suspend_ac", 0, "test");
+    sheet.confirm("power.usb_selective_suspend_hidden", false, "test");
     sheet.devices = vec![device("Delta Capture 4K", "Camera", "USB\\A1", true), device("Line (Nimbus Audio 8)", "AudioEndpoint", "SWD\\1", true)];
     sheet.devices_status = listed(vec![]);
     sheet
@@ -77,14 +79,203 @@ fn an_empty_or_strange_log_gives_no_facts_and_no_panic() {
 // ---- Windows and macOS readers ----------------------------------------------------------------
 
 #[test]
-fn reads_power_settings_in_any_language() {
-    assert_eq!(windows::parse_power_indexes(&fixture("powercfg-query-en.txt")), Some((1, 1)));
-    assert_eq!(windows::parse_power_indexes(&fixture("powercfg-query-ja.txt")), Some((0, 1)));
-    assert_eq!(windows::parse_power_indexes("An error occurred."), None);
-    assert_eq!(
-        windows::parse_active_scheme("電源設定の GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (バランス)").as_deref(),
-        Some("381b4222-f694-41f0-9685-ff5bb260df2e")
-    );
+fn a_power_setting_is_present_hidden_absent_or_unknown() {
+    use windows::{judge_power_setting, PowerRead, PowerSetting};
+    let read = |ac, attributes, listed| PowerRead { ac, dc: Ok(1), attributes, listed };
+
+    assert_eq!(judge_power_setting(&read(Ok(1), 0, Ok(true))), PowerSetting::Present { ac: 1, dc: Some(1), hidden: false });
+    // Hidden from Power Options: still read, and said to be hidden.
+    assert_eq!(judge_power_setting(&read(Ok(1), 1, Ok(true))), PowerSetting::Present { ac: 1, dc: Some(1), hidden: true });
+    assert_eq!(judge_power_setting(&read(Ok(0), 3, Err("no list".into()))), PowerSetting::Present { ac: 0, dc: Some(1), hidden: true });
+    // No value and not in the plan's list: this PC has no such setting.
+    assert_eq!(judge_power_setting(&read(Err(2), 0, Ok(false))), PowerSetting::NotListed);
+    // No value, but listed, or the list itself failed: unknown, never "absent" and never "off".
+    assert!(matches!(judge_power_setting(&read(Err(5), 0, Ok(true))), PowerSetting::Unknown(_)));
+    assert!(matches!(judge_power_setting(&read(Err(5), 0, Err("error 5".into()))), PowerSetting::Unknown(_)));
+}
+
+fn usb_sheet(setting: &windows::PowerSetting) -> FactSheet {
+    let mut sheet = judged_sheet();
+    for key in ["power.usb_selective_suspend_present", "power.usb_selective_suspend_ac", "power.usb_selective_suspend_hidden"] {
+        sheet.facts.remove(key);
+    }
+    windows::usb_suspend_facts(&mut sheet, setting);
+    sheet
+}
+
+fn ids(findings: &[rules::Finding]) -> Vec<&str> {
+    findings.iter().map(|f| f.rule_id.as_str()).collect()
+}
+
+#[test]
+fn the_usb_rule_fits_a_pc_that_hides_or_lacks_the_setting() {
+    use windows::PowerSetting;
+    let all = rules::bundled();
+    let today = noon().date_naive();
+
+    let shown = usb_sheet(&PowerSetting::Present { ac: 1, dc: Some(1), hidden: false });
+    assert_eq!(ids(&rules::evaluate(&all, &shown, today)), ["win-usb-selective-suspend"]);
+
+    // Hidden: the same finding, with steps that do not need the hidden entry.
+    let hidden = usb_sheet(&PowerSetting::Present { ac: 1, dc: Some(1), hidden: true });
+    let findings = rules::evaluate(&all, &hidden, today);
+    assert_eq!(ids(&findings), ["win-usb-selective-suspend-hidden"]);
+    assert!(findings[0].fix.iter().any(|step| step.en.contains("powercfg /SETACVALUEINDEX SCHEME_CURRENT")));
+    assert!(findings[0].fix.iter().all(|step| !step.en.contains("Expand USB settings")), "no step relies on the entry being shown");
+    assert_eq!(findings[0].open, None);
+
+    let off_and_hidden = usb_sheet(&PowerSetting::Present { ac: 0, dc: Some(0), hidden: true });
+    assert!(rules::evaluate(&all, &off_and_hidden, today).is_empty());
+
+    // The PC has no such setting: said as "does not apply", as information, and not as "unknown".
+    let absent = usb_sheet(&PowerSetting::NotListed);
+    let findings = rules::evaluate(&all, &absent, today);
+    assert_eq!(ids(&findings), ["win-usb-selective-suspend-absent"]);
+    assert_eq!(findings[0].level, Level::Info);
+    assert!(rules::undecided(&all, &absent).is_empty());
+    assert_eq!(status_for(&absent, &[]).level, StatusLevel::Clear);
+    let report = report::build(&absent, &all, None, &[], noon());
+    assert!(report.unknown.iter().all(|u| !u.key.starts_with("power.")));
+
+    // Could not be read: no finding, and never "clear".
+    let unknown = usb_sheet(&PowerSetting::Unknown("PowerGetActiveScheme error 5".into()));
+    assert!(rules::evaluate(&all, &unknown, today).is_empty());
+    assert_eq!(status_for(&unknown, &[]).level, StatusLevel::Unknown);
+}
+
+// ---- Audio settings (Windows) ----------------------------------------------------------------
+
+fn raw(name: &str, flow: &'static str, value: Result<windows::RawProperty, String>) -> windows::RawEndpoint {
+    windows::RawEndpoint { name: name.into(), flow, disable_sysfx: value }
+}
+
+/// A sheet whose audio endpoints were listed, with an OBS log that names two of them.
+fn audio_sheet(endpoints: &[windows::RawEndpoint]) -> (FactSheet, obslog::ObsLog) {
+    let mut sheet = judged_sheet();
+    sheet.audio = endpoints.iter().map(windows::audio_endpoint).collect();
+    sheet.audio_status = Some(Fact::confirmed(true, "test"));
+    let log = obslog::ObsLog { audio_devices: vec!["Speakers (Nimbus Audio 8)".into(), "Line (Nimbus Audio 8)".into()], ..Default::default() };
+    livecanary_core::audio::summarize(&mut sheet, Some(&log));
+    (sheet, log)
+}
+
+#[test]
+fn an_audio_setting_is_on_off_or_unknown_and_never_guessed() {
+    use windows::RawProperty::{Empty, Number, Other};
+    let state = |value| windows::audio_endpoint(&raw("Speakers (Nimbus Audio 8)", "playback", value)).enhancements;
+    assert_eq!(state(Ok(Number(0))).get_str(), Some("on"));
+    assert_eq!(state(Ok(Number(1))).get_str(), Some("off"));
+    for unreadable in [Ok(Empty), Ok(Number(7)), Ok(Other(31)), Err("access denied".to_string())] {
+        let fact = state(unreadable);
+        assert_eq!(fact.status, Status::Unknown);
+        assert_eq!(fact.get_str(), None);
+        assert!(!fact.how.is_empty(), "the reason is kept");
+    }
+}
+
+#[test]
+fn enhancements_on_a_playback_device_obs_uses_is_found_and_named() {
+    use windows::RawProperty::Number;
+    let (sheet, _) = audio_sheet(&[
+        raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(0))),
+        raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1))),
+        raw("Headphones (Orbit Cam S)", "playback", Ok(Number(0))),
+    ]);
+    assert!(sheet.audio[0].used_by_obs && sheet.audio[1].used_by_obs && !sheet.audio[2].used_by_obs);
+    let findings = rules::evaluate(&rules::bundled(), &sheet, noon().date_naive());
+    let found = findings.iter().find(|f| f.rule_id == "win-audio-enhancements-on").expect("the rule fires");
+    assert_eq!(found.level, Level::Warn);
+    assert_eq!(found.names, ["Speakers (Nimbus Audio 8)"], "only the device OBS uses is named");
+    assert_eq!(found.open.as_deref(), Some("windows-sound-settings"));
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Look);
+    // The status file carries the rule's fixed title, not the device.
+    assert!(!serde_json::to_string(&status_for(&sheet, &[])).unwrap().contains("Nimbus"));
+}
+
+#[test]
+fn an_audio_setting_that_could_not_be_read_is_unknown_never_clear() {
+    use windows::RawProperty::{Empty, Number};
+    let all = rules::bundled();
+    let quiet = |sheet: &FactSheet| !ids(&rules::evaluate(&all, sheet, noon().date_naive())).contains(&"win-audio-enhancements-on");
+
+    // Everything read, everything off: clear.
+    let (sheet, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(1))), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1)))]);
+    assert_eq!(sheet.get_str("audio.enhancements_in_use"), Some("off"));
+    assert!(quiet(&sheet));
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Clear);
+
+    // Windows holds no value for the device OBS plays through: unknown.
+    let (sheet, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Empty)), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1)))]);
+    assert_eq!(sheet.get("audio.enhancements_in_use"), None);
+    assert!(quiet(&sheet));
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown, "could not read is never clear");
+    let report = report::build(&sheet, &all, None, &[], noon());
+    let unknown = report.unknown.iter().find(|u| u.key == "audio.enhancements_in_use").expect("listed as not read");
+    assert!(unknown.why.contains("Speakers (Nimbus Audio 8)"));
+
+    // The read itself failed.
+    let (sheet, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Err("the property could not be read".into())), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1)))]);
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown);
+
+    // OBS names a device Windows does not list as active.
+    let (sheet, _) = audio_sheet(&[raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1)))]);
+    assert_eq!(sheet.get("audio.enhancements_in_use"), None);
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown);
+
+    // The endpoint list could not be read at all, or there is no OBS log to say what OBS uses.
+    let mut sheet = judged_sheet();
+    sheet.audio_status = Some(Fact::not_known("COM could not be started"));
+    livecanary_core::audio::summarize(&mut sheet, Some(&obslog::ObsLog::default()));
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown);
+    let mut sheet = judged_sheet();
+    sheet.audio_status = Some(Fact::confirmed(true, "test"));
+    livecanary_core::audio::summarize(&mut sheet, None);
+    assert_eq!(status_for(&sheet, &[]).level, StatusLevel::Unknown);
+
+    // One device on and another unreadable: the finding is still made.
+    let (sheet, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(0))), raw("Line (Nimbus Audio 8)", "recording", Ok(Empty))]);
+    assert!(!quiet(&sheet));
+
+    // A recording device with enhancements on is read and compared, but there is no rule for it.
+    let (sheet, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(1))), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(0)))]);
+    assert!(quiet(&sheet));
+}
+
+#[test]
+fn enhancements_turned_back_on_show_up_as_a_change_since_the_baseline() {
+    use windows::RawProperty::{Empty, Number};
+    let (base, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(1))), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1)))]);
+    let (now, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Number(0))), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(0)))]);
+    let changes = snapshot::diff(&base, &now);
+    let speakers = changes.iter().find(|c| c.key == "audio.enhancements:playback:Speakers (Nimbus Audio 8)").unwrap();
+    assert_eq!((speakers.was.as_str(), speakers.now.as_str(), speakers.level), ("off", "on", Level::Warn));
+    let line = changes.iter().find(|c| c.key == "audio.enhancements:recording:Line (Nimbus Audio 8)").unwrap();
+    assert_eq!(line.level, Level::Info);
+    assert!(snapshot::diff(&now, &now).is_empty());
+
+    // Unknown on either side is not a change.
+    let (unread, _) = audio_sheet(&[raw("Speakers (Nimbus Audio 8)", "playback", Ok(Empty)), raw("Line (Nimbus Audio 8)", "recording", Ok(Number(1)))]);
+    assert!(snapshot::diff(&base, &unread).is_empty());
+    assert!(snapshot::diff(&unread, &base).is_empty());
+
+    // A baseline saved by an older version has no audio part and still loads.
+    let mut old = serde_json::to_value(&base).unwrap();
+    old.as_object_mut().unwrap().remove("audio");
+    old.as_object_mut().unwrap().remove("audio_status");
+    let old: FactSheet = serde_json::from_value(old).unwrap();
+    assert!(old.audio.is_empty() && old.audio_status.is_none());
+    assert!(snapshot::diff(&old, &now).iter().all(|c| !c.key.starts_with("audio.")));
+}
+
+#[test]
+fn nothing_in_this_program_writes_a_setting() {
+    // The Windows reader may only call functions that read. A name that sets or writes must
+    // never appear in it.
+    let source = std::fs::read_to_string(format!("{}/src/osprobe/winapi.rs", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let code: String = source.lines().filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+    for banned in ["PowerWrite", "PowerSet", "SetValue", "Commit", "STGM_WRITE", "STGM_READWRITE", "Activate", "RegSet", "RegCreate", "RegDelete"] {
+        assert!(!code.contains(banned), "{banned} must not be used");
+    }
 }
 
 #[test]
@@ -499,6 +690,7 @@ fn judged_sheet() -> FactSheet {
     let mut sheet = windows_sheet();
     sheet.confirm("obs.recording_format", "mkv", "test");
     sheet.confirm("obs.running_as_admin", true, "test");
+    sheet.confirm("audio.enhancements_in_use", "off", "test");
     sheet
 }
 

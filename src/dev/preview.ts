@@ -1,6 +1,6 @@
 // Design preview data, used only when the window is opened in a plain browser during
 // development (`npm run dev`). It is not included in the app. Every device name is made up.
-// Choose a scene with ?scene=check|clear|alert|waiting and a language with ?lang=ja.
+// Choose a scene with ?scene=check|clear|alert|waiting|audio and a language with ?lang=ja.
 
 import type { Finding, Report, Row, Settings, TimelineEvent } from "../types";
 
@@ -23,6 +23,7 @@ const usb: Finding = {
     { en: "Set it to Disabled and choose Apply.", ja: "「無効」にして「適用」を押します。" },
   ],
   open: "windows-power-options",
+  names: [],
   sources: ["https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend"],
   checked: "2026-12-04",
   stale: false,
@@ -37,6 +38,34 @@ const notAdmin: Finding = {
   fix: [],
   open: null,
   sources: ["https://github.com/obsproject/loganalyzer"],
+};
+
+const enhancements: Finding = {
+  ...usb,
+  rule_id: "win-audio-enhancements-on",
+  title: { en: "Audio enhancements are on for a device OBS uses", ja: "OBSが使う機材で、オーディオ拡張機能が有効です" },
+  message: {
+    en: "Audio enhancements can cause distortion or crackling on some devices. Microsoft lists turning them off as a step for audio problems.",
+    ja: "オーディオ拡張機能は、機材によっては音のひずみや雑音の原因になることがあります。Microsoftも、音の問題の対処として、オフにすることを案内しています。",
+  },
+  fix: [
+    { en: "Open Start, then Settings, System, Sound.", ja: "「スタート」→「設定」→「システム」→「サウンド」を開きます。" },
+    { en: "Under Output, select the device named here.", ja: "「出力」で、ここに出ている機材を選びます。" },
+    { en: "Find Audio enhancements and set it to Off.", ja: "「オーディオ拡張機能」を「オフ」にします。" },
+    { en: "Test the sound in OBS. Turning this off does not always fix a sound problem.", ja: "OBSで音を確かめます。オフにしても、音の問題が直るとは限りません。" },
+    { en: "Restart Livecanary so that it reads the setting again.", ja: "Livecanaryを起動し直して、設定を読み直させます。" },
+  ],
+  open: "windows-sound-settings",
+  names: ["Speakers (Nimbus Audio 8)", "Headphones (Delta Capture 4K Monitor Output Channel 3 and 4)"],
+  sources: ["https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa"],
+};
+
+const usbHidden: Finding = {
+  ...usb,
+  rule_id: "win-usb-selective-suspend-hidden",
+  message: {"en": "Windows can pause a USB device while it is idle. For capture devices, cameras and audio interfaces this can cause a disconnect. On this PC, Power Options does not show this setting, so it is changed with a command.", "ja": "使っていない間にWindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。このPCでは、電源オプションにこの設定が表示されません。そのため、コマンドで変更します。"},
+  fix: [{"en": "Open the Start menu, type cmd, and open Command Prompt.", "ja": "スタートメニューで「cmd」と入力し、「コマンド プロンプト」を開きます。"}, {"en": "Run this command: powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0", "ja": "次のコマンドを実行します：powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0"}, {"en": "The command turns the setting off for the current power plan while the PC is plugged in. It is Microsoft's own step for this setting.", "ja": "このコマンドは、今の電源プランの、電源につないでいるときの設定を無効にします。Microsoftがこの設定のために案内している手順です。"}, {"en": "Restart Livecanary so that it reads the setting again.", "ja": "Livecanaryを起動し直して、設定を読み直させます。"}, {"en": "This is saved per power plan. If the plan changes, check again.", "ja": "この設定は電源プランごとに保存されます。プランが変わったら、もう一度確認してください。"}],
+  open: null,
 };
 
 const dropped: TimelineEvent = {
@@ -118,6 +147,10 @@ const scenes: Record<string, Report> = {
         ],
       }),
     ),
+    state: "check",
+  },
+  audio: {
+    ...withRow(base, row("settings", "check", enhancements.title.en, enhancements.title.ja, { findings: [enhancements, usbHidden] })),
     state: "check",
   },
   alert: {

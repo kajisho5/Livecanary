@@ -232,6 +232,14 @@ fn open_target(name: String) -> Result<(), String> {
             .spawn()
             .map(|_| ())
             .map_err(|e| format!("could not open Power Options: {e}")),
+        // The Sound page of Windows Settings, by its documented address
+        // (https://learn.microsoft.com/windows/apps/develop/launch/launch-settings).
+        #[cfg(windows)]
+        "windows-sound-settings" => std::process::Command::new("rundll32.exe")
+            .args(["url.dll,FileProtocolHandler", "ms-settings:sound"])
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| format!("could not open Sound settings: {e}")),
         _ => Err(format!("{name} cannot be opened on this system")),
     }
 }

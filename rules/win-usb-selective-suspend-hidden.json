@@ -1,0 +1,60 @@
+{
+  "id": "win-usb-selective-suspend-hidden",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [
+    {
+      "fact": "power.usb_selective_suspend_present",
+      "op": "eq",
+      "value": true
+    },
+    {
+      "fact": "power.usb_selective_suspend_ac",
+      "op": "eq",
+      "value": 1
+    },
+    {
+      "fact": "power.usb_selective_suspend_hidden",
+      "op": "eq",
+      "value": true
+    }
+  ],
+  "level": "warn",
+  "title": {
+    "en": "USB power saving is on",
+    "ja": "USBの省電力が有効です"
+  },
+  "message": {
+    "en": "Windows can pause a USB device while it is idle. For capture devices, cameras and audio interfaces this can cause a disconnect. On this PC, Power Options does not show this setting, so it is changed with a command.",
+    "ja": "使っていない間にWindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。このPCでは、電源オプションにこの設定が表示されません。そのため、コマンドで変更します。"
+  },
+  "fix": [
+    {
+      "en": "Open the Start menu, type cmd, and open Command Prompt.",
+      "ja": "スタートメニューで「cmd」と入力し、「コマンド プロンプト」を開きます。"
+    },
+    {
+      "en": "Run this command: powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0",
+      "ja": "次のコマンドを実行します：powercfg /SETACVALUEINDEX SCHEME_CURRENT 2a737441-1930-4402-8d77-b2bebba308a3 48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0"
+    },
+    {
+      "en": "The command turns the setting off for the current power plan while the PC is plugged in. It is Microsoft's own step for this setting.",
+      "ja": "このコマンドは、今の電源プランの、電源につないでいるときの設定を無効にします。Microsoftがこの設定のために案内している手順です。"
+    },
+    {
+      "en": "Restart Livecanary so that it reads the setting again.",
+      "ja": "Livecanaryを起動し直して、設定を読み直させます。"
+    },
+    {
+      "en": "This is saved per power plan. If the plan changes, check again.",
+      "ja": "この設定は電源プランごとに保存されます。プランが変わったら、もう一度確認してください。"
+    }
+  ],
+  "sources": [
+    "https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy",
+    "https://learn.microsoft.com/windows/win32/api/powrprof/nf-powrprof-powerreadsettingattributes",
+    "https://learn.microsoft.com/windows-hardware/design/device-experiences/powercfg-command-line-options",
+    "https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend"
+  ],
+  "checked": "2026-12-04"
+}
