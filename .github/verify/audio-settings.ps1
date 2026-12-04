@@ -3,6 +3,15 @@
 # Runs on a throwaway GitHub Actions Windows machine. It changes Windows sound settings through
 # the Sound control panel (mmsys.cpl), driven by UI Automation, and prints what Windows stored
 # in the registry before and after each change. Livecanary itself never changes a setting.
+# STATUS 2026-12-04: work in progress, paused. Nothing here has confirmed a setting yet.
+# - A virtual device (VB-CABLE) shows up and the Sound control panel opens with its devices listed.
+# - UI Automation from Windows PowerShell sees every control of the dialog as a bare 'Pane', with or
+#   without UIAutomationClientsideProviders loaded, so no check box has been clicked and no stored
+#   value has been seen to change.
+# - The Scream driver install (devcon) did not finish within 10 minutes on either Windows image.
+# Next step when resumed: drive the dialog another way (for example pywinauto with the win32
+# backend, or plain window messages), then compare the stored values before and after.
+#
 param([string]$Out = "verify-out")
 
 $ErrorActionPreference = 'Stop'
