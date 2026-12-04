@@ -43,12 +43,14 @@ impl Os {
         }
     }
 
-    /// The end of the name of the installer built for this system (see the build workflow).
-    fn installer_suffix(self) -> Option<&'static str> {
+    /// The ends of the names of the installers built for this system (see the build workflow), in
+    /// the order to look for them. The Mac app is one for Apple silicon and Intel from 0.9.0
+    /// (`_universal.dmg`); up to 0.8.1 it was for Apple silicon only (`_aarch64.dmg`).
+    fn installer_suffixes(self) -> &'static [&'static str] {
         match self {
-            Os::Windows => Some("_x64-setup.exe"),
-            Os::Macos => Some("_aarch64.dmg"),
-            Os::Other => None,
+            Os::Windows => &["_x64-setup.exe"],
+            Os::Macos => &["_universal.dmg", "_aarch64.dmg"],
+            Os::Other => &[],
         }
     }
 }
@@ -93,7 +95,7 @@ pub fn parse_latest(body: &str, os: Os) -> Result<Release, String> {
     }
     let published = answer.published_at.as_deref().ok_or("the release has no publication date")?;
     let published = DateTime::parse_from_rfc3339(published).map_err(|e| format!("the publication date {published:?} could not be read: {e}"))?;
-    let file = os.installer_suffix().and_then(|suffix| answer.assets.iter().find(|a| a.name.ends_with(suffix)).map(|a| a.name.clone()));
+    let file = os.installer_suffixes().iter().find_map(|suffix| answer.assets.iter().find(|a| a.name.ends_with(suffix)).map(|a| a.name.clone()));
     Ok(Release {
         version: version.to_string(),
         published: published.with_timezone(&Local).format("%Y-%m-%d").to_string(),

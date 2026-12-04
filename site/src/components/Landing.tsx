@@ -128,7 +128,7 @@ export function Landing({ lang, otherHref }: { lang: Lang; otherHref: string }) 
                 {w.appleHelp[lang]}
               </a>
             </p>
-            <p className="m-0">{w.noIntel[lang]}</p>
+            <p className="m-0">{w.noLinux[lang]}</p>
             <Download lang={lang} small />
           </Stop>
         </div>

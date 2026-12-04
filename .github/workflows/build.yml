@@ -51,6 +51,11 @@ jobs:
           - name: macOS
             os: macos-latest
             require: --require os.version --require power.sleep --require-devices
+          # The Mac app also runs on Intel Macs, so it reads one too. GitHub's runner images:
+          # https://github.com/actions/runner-images
+          - name: macOS (Intel)
+            os: macos-26-intel
+            require: --require os.version --require power.sleep --require-devices
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -247,7 +252,8 @@ jobs:
             test -f "$installed" || { echo "the old version was not installed at $installed"; ls "$LOCALAPPDATA"; exit 1; }
           else
             data="$HOME/Library/Application Support/com.seventhwell.livecanary"
-            gh release download "$old" --repo "$GITHUB_REPOSITORY" --pattern '*_aarch64.dmg' --dir old
+            # Named _aarch64.dmg up to 0.8.1 and _universal.dmg from 0.9.0.
+            gh release download "$old" --repo "$GITHUB_REPOSITORY" --pattern '*.dmg' --dir old
             installed="/Applications/Livecanary.app"
             put_app() {
               # Opens the .dmg at a fixed place, and replaces the app in Applications with the
@@ -319,15 +325,25 @@ jobs:
     uses: kajisho5/runway/.github/workflows/mac-notarize.yml@main
     with:
       name: Livecanary
-      build: npm ci && npx tauri build --bundles app
-      products: target/release/bundle/macos/Livecanary.app
+      # One app for both Apple silicon and Intel Macs (a universal binary), as Tauri's guide builds it:
+      # https://v2.tauri.app/distribute/app-store/
+      build: rustup target add aarch64-apple-darwin x86_64-apple-darwin && npm ci && npx tauri build --bundles app --target universal-apple-darwin
+      products: target/universal-apple-darwin/release/bundle/macos/Livecanary.app
       app_link: true
     secrets: inherit
 
   mac-check:
-    name: Check the signed macOS app as a downloaded one
+    name: Check the signed macOS app as a downloaded one (${{ matrix.name }})
     needs: mac-signed
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Apple silicon
+            os: macos-latest
+          - name: Intel
+            os: macos-26-intel
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -348,6 +364,12 @@ jobs:
           hdiutil detach "$PWD/mnt"
           app=/Applications/Livecanary.app
           codesign --verify --deep --strict --verbose=2 "$app"
+          # Built for both kinds of Mac, and started below on this one.
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          lipo -archs "$app/Contents/MacOS/$exe" | tee archs.txt
+          grep -qw arm64 archs.txt
+          grep -qw x86_64 archs.txt
+          uname -m
           codesign -dv --verbose=4 "$app" 2>&1 | tee sign.txt
           grep -q '^Authority=Developer ID Application' sign.txt
           grep -q 'runtime' sign.txt
@@ -355,7 +377,6 @@ jobs:
           grep -q 'source=Notarized Developer ID' gatekeeper.txt
           # The window must still work with the hardened runtime: on first run it saves the
           # language it picked.
-          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
           data="$HOME/Library/Application Support/com.seventhwell.livecanary"
           "$app/Contents/MacOS/$exe" &
           pid=$!
@@ -407,7 +428,8 @@ jobs:
           notes="docs/release-notes/$VERSION.md"
           test -f "$notes" || { echo "write $notes before releasing $VERSION" && exit 1; }
           # The name Livecanary looks for when it tells about a new version (crates/core/src/release.rs).
-          mv signed/*.dmg "artifacts/Livecanary_${VERSION}_aarch64.dmg"
+          # From 0.9.0 the Mac app is one for both Apple silicon and Intel.
+          mv signed/*.dmg "artifacts/Livecanary_${VERSION}_universal.dmg"
           ls -la artifacts
           # Every version is published as a pre-release first. Livecanary does not tell anyone
           # about a pre-release; the promote workflow makes it the latest release 3 days later.

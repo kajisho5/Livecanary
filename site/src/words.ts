@@ -17,11 +17,11 @@ export const w = {
   windows: { en: "Download for Windows", ja: "Windows 用をダウンロード" },
   windowsSub: { en: "Windows (64-bit)", ja: "Windows（64ビット）" },
   mac: { en: "Download for Mac", ja: "Mac 用をダウンロード" },
-  macSub: { en: "macOS (Apple silicon)", ja: "macOS（Appleシリコン）" },
+  macSub: { en: "macOS (Apple silicon and Intel)", ja: "macOS（AppleシリコンとIntel）" },
   // new
   early: {
-    en: "Free and open source (MIT License). Version 0.8.1 is an early build: not yet tried on a real streaming PC, and the Windows installer is not signed.",
-    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.8.1 は試作の段階です。実際の配信PCではまだ試しておらず、Windows用のインストーラーには署名がありません。",
+    en: "Free and open source (MIT License). Version 0.9.0 is an early build: not yet tried on a real streaming PC, and the Windows installer is not signed.",
+    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.9.0 は試作の段階です。実際の配信PCではまだ試しておらず、Windows用のインストーラーには署名がありません。",
   },
   whenTitle: { en: "For moments like these", ja: "こんなときのために" },
   when: [
@@ -103,7 +103,7 @@ export const w = {
     ja: "ダウンロードのボタンはリリースのページを開きます。いちばん上の新しいバージョンから、Windowsは .exe、Macは .dmg を落とします。Windows用のインストーラーには署名が無いので、Windowsは実行の前に警告（SmartScreen）を出します。Mac用はバージョン 0.8.1 からAppleの確認（公証）を受けています。0.8.0 までの開き方はAppleが案内しています。",
   },
   appleHelp: { en: "Apple: open a Mac app from an unknown developer", ja: "Apple：開発元が不明なMacアプリを開く" },
-  noIntel: { en: "There is no build for Intel Macs or Linux.", ja: "IntelのMac用とLinux用はありません。" },
+  noLinux: { en: "There is no build for Linux.", ja: "Linux用はありません。" },
   source: { en: "Source code on GitHub", ja: "GitHubのソースコード" },
   notObs: {
     en: "Livecanary is a third-party tool. It is not made, endorsed or affiliated with the OBS Project. “OBS” and “OBS Studio” are names of the OBS Project's software.",
@@ -111,6 +111,11 @@ export const w = {
   },
   license: { en: "MIT License", ja: "MITライセンス" },
   other: { en: "日本語", ja: "English" },
+  // new: the words for the shared picture, for those who cannot see it
+  shareAlt: {
+    en: "Livecanary's checklist next to the page's title. The device names in it are made up.",
+    ja: "Livecanary の点検表と、このページの題。点検表の機材名は架空のものです。",
+  },
 } as const;
 
 export const say = (lang: Lang, word: W): string => word[lang];

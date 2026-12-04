@@ -1321,7 +1321,73 @@ site/                      ページ（アプリとは別の package.json）
 - runway の `repos.txt` に Livecanary を足し、sync-secrets で Apple の鍵をこのリポジトリの Secrets にコピーした（kajisho5/runway#6）。鍵はファイルにもログにも出さない
 - `build.yml` の `mac-signed` が runway の `mac-notarize.yml` を呼ぶ。組み立て（`npx tauri build --bundles app`）、Developer ID の署名（hardened runtime）、Apple の公証、ステープル、「アプリケーション」へのリンク入りの .dmg まで
 - `mac-check`：できた .dmg に「ブラウザーで落とした」印を付け、stapler と spctl で確かめ、`/Applications` に入れて起動し、窓が動くことを確かめる。リリースはこれが通ったときだけ
-- リリースに載せる名前は今までと同じ `Livecanary_<バージョン>_aarch64.dmg`（新しいバージョンのお知らせが、この名前でファイルを探すため）
+- リリースに載せる名前は今までと同じ `Livecanary_<バージョン>_aarch64.dmg`（新しいバージョンのお知らせが、この名前でファイルを探すため）。0.9.0 からは `_universal.dmg`（25章）
 - 署名にはアカウントの登録名が入る。Mac でアプリの情報を開くと、開発元として表示される
-- Windows の署名は別。runway には SignPath の仕組みがあるが、申請と審査が要る（手順書 8-1）。まだ申請していない
+- Windows の署名は別。runway には SignPath の仕組みがあるが、申請と審査が要る（手順書 8-1）。本人が申請したが、審査は通らなかった（2026-12-04、本人の報告）。Windows のインストーラーは署名なしのまま
 - 確かめていないこと：実際の Mac
+
+## 25. 共有の画像と、Intel の Mac（2026-12-04）
+
+本人の指示「４はやって　５もつくって」（抜けの4：LP の共有の画像、抜けの5：Intel の Mac 用）。
+
+### 25.1 共有の画像（og:image）
+
+- LP のリンクを SNS に貼ったときに出る画像。1200×630、英語（`og-en.png`）と日本語（`og-ja.png`）
+- 中身は承認済みの LP の上の部分と同じ：ロゴ、題、ページのアドレス、点検表（見本のデータ、機材名は架空）。新しい見た目は作っていない
+- バージョンの番号は入れない（リリースのたびに古くならないように）
+- `src/dev/og` で描き、`src/dev/og/shoot.mjs`（Playwright）で `site/public` に撮る。製品には入らない。点検表の見た目や LP の題を変えたら撮り直す
+- `Page.astro` に `og:image`（幅・高さ・代わりの文）、`og:locale`、`twitter:card`（`summary_large_image`）を足した。`site.yml` で、画像がサイトにあることと、各ページが自分の言語の画像を指すことを確かめる
+
+### 25.2 Intel の Mac 用（ユニバーサルバイナリ）
+
+- 比べたもの：(a) Apple シリコン用と Intel 用を別々に出す、(b) 1つのアプリで両方（ユニバーサル）。(b) にした。理由：利用者がどちらを落とすか迷わない、署名と公証が1回で済む、新しいバージョンのお知らせが探すファイルが1つで済む。ファイルは大きくなる（中身が2つ分）
+- 組み立ては Tauri の案内どおり `tauri build --bundles app --target universal-apple-darwin`。Tauri は「Apple シリコンと Intel の両方に対応するユニバーサルバイナリを作る」と書いている（https://v2.tauri.app/distribute/app-store/ 、2026-12-04 に確認）。runway の `mac-notarize.yml` の `build` で、先に `rustup target add aarch64-apple-darwin x86_64-apple-darwin` をする
+- 確かめ方：
+  - `mac-check` を Apple シリコン（`macos-latest`）と Intel（`macos-26-intel`）の2台で動かす。`lipo -archs` で arm64 と x86_64 の両方が入っていることを見てから、公証の確認と起動をする
+  - 下調べ（`probe`）にも Intel の Mac を足した。実際の Intel の Mac の OS から読めることを確かめる
+  - ランナーの名前は GitHub の一覧による（https://github.com/actions/runner-images 、2026-12-04 に確認）
+- リリースのファイル名は `Livecanary_<バージョン>_universal.dmg`。0.8.1 までの `_aarch64.dmg` のままだと、Intel の Mac の人が自分用ではないと思うため
+- 新しいバージョンのお知らせ（`release.rs`）は `_universal.dmg` を先に探し、無ければ `_aarch64.dmg` を探す。0.8.x のアプリは `_aarch64.dmg` だけを探すので、0.9.0 のお知らせではファイル名の札が出ない。バージョンとリリースのページへのリンクは出る
+- 上書きの確かめ（`app` の手順）は、古いリリースの .dmg を名前の終わりを決めずに落とす
+- 確かめていないこと：実際の Intel の Mac と Apple シリコンの Mac
+
+
+## 26. 「機材とドライバー」の行に、使っている機材を出す（案。承認待ち）
+
+本人の指示「２は何使ってるか表示したらええんやないの？」。いまの行は「お使いの機材に当てはまるルールがまだありません（OBSで使用中 2 台）」と数だけを出し、名前は点検表の下の小さな行（「ルール未登録: …」）と「詳しく見る」の画面にしか無い。
+
+### 26.1 出すもの（3案で共通）
+
+- 「OBSで使用中」の機材＝いまの OBS のログに名前がある機材（`probe.rs` の決め方のまま。推測で足さない）
+- 名前と、読めたときはドライバーのバージョン。読めなかったときは「ドライバーのバージョンは読めていません」と出す（空欄にしない）
+- 当てはまるルールが無いことは、今までどおり点線の丸（`no_data`）で出す。「問題なし」とは出さない
+- ログに機材の名前が無いとき：「OBSのログに、まだ機材の名前がありません」
+- 点検表の下の「ルール未登録: …」の行は、行の中に名前が出るので消す
+- 新しく読むものは無い（ドライバーの提供元や日付は今回は足さない）
+
+### 26.2 案
+
+見本：`src/dev/devices/index.html?plan=a|b|c&lang=ja`、画像：`docs/design/proposals/devices/`
+
+| 案 | 行の中 | よいところ | 気になるところ |
+|---|---|---|---|
+| A 一覧 | 名前とドライバーのバージョンを1台1行で | 押さずに全部わかる。数を出さなくてよい | 機材が多いと行が長くなる |
+| B 札 | 名前を札（Chip）で並べ、「機材とドライバーを見る」で詳しい画面へ | 短い | ドライバーは押さないと見えない |
+| C 数とリンク | 今の文に「機材とドライバーを見る」を足すだけ | 変化が最小 | 何を使っているかは押さないとわからない（指示に合わない） |
+
+おすすめは A。理由：指示は「何を使っているかを出す」で、ドライバーまで1画面で読めるのは A だけ。機材が5台を超えたら、6台目からは「ほか N 台」として詳しい画面へのリンクにする（見本には無い。承認後に見本を足す）
+
+## 27. 新しいルールの候補（公式の情報の下調べ。2026-12-04）
+
+OBS は master（`d6101e1`、2026-12-03）のソース、OBS の Knowledge Base、Microsoft Learn を読んだ。OBS の Knowledge Base のページには「まだ作っている途中で、利用者をリンクで案内しないでほしい」という表示がある（2026-12-04 に確認）。根拠に使うときは、この表示があることも書く。
+
+| 候補 | 根拠 | 読むもの | 判断 |
+|---|---|---|---|
+| 配信で落ちたフレーム（帯域の不足・接続の詰まり） | KB「Stream connection troubleshooting」：落ちたフレームは配信先との接続が安定していないか、ビットレートに追いついていないこと。落ちすぎると切断されることがある | OBS のログの `Number of dropped frames due to insufficient bandwidth/connection stalls`（`libobs/obs-output.c`） | 作れる |
+| エンコードの遅れ・描画の遅れ | ログの行は確か（`video-io.c`、`obs-output.c`）。説明は KB「Encoding performance troubleshooting」の GPU の過負荷だけで、言葉が合わない | 同じくログ | 数を出すだけにとどめる。原因は言い切らない |
+| Wi-Fi で配信している | KB「Stream connection troubleshooting」：Wi-Fi は配信に不安定なことがあり、有線をすすめる | Windows：`GetAdaptersAddresses` の `IfType == IF_TYPE_IEEE80211`。macOS はまだ調べていない | Windows は作れる |
+| 録画のドライブの空き | OBS のソースだけ：空きが 50 MB を切ると録画を止める（`OBSBasic_Recording.cpp`）。KB の説明は無い | `basic.ini` の録画の保存先と、そのドライブの空き | 作れる（根拠はソースのみと書く） |
+| 更新のための再起動が待っている | Microsoft Learn：更新を入れたあと、アクティブ時間の外で自動で再起動しようとする。期限を過ぎるとアクティブ時間に関係なく再起動する | Windows Update Agent の `ISystemInformation::RebootRequired` | 作れる。利用者が決めたアクティブ時間の読み方は公式の説明が無いので読まない |
+| 電源が落ちた・きれいに終わらなかった再起動 | Microsoft Learn：Kernel-Power のイベント 41 は、きれいに終わらずに再起動したこと。止まった、落ちた、電源が切れた場合がある | Windows のイベントログ（System、Kernel-Power、41） | 作れる（#20 の「配信のあとにPCが落ちる」に近い） |
+| 「モニターのみ（出力はミュート）」 | ソースだけ。OBS 33.0 でこの選択肢は無くなった | シーンの JSON の `monitoring_type == 1` | OBS 32 までの記録だけに当たる。見送り |
+| 音声トラックに入っていないソース | ソースと KB「Twitch VOD track guide」（トラック1が配信の音） | シーンの JSON の `mixers` と `basic.ini` の `TrackIndex` | 作れるが、わざと外す使い方もある。出し方を別に考える |

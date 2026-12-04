@@ -47,7 +47,7 @@ Livecanary は最初に**下調べ**（probe）をします。OBSとPCの事実�
 
 ## 何を見ているか
 
-ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.8.1 のルールは次のもので全部です（ファイルは9つ。うち3つがUSBの省電力の点検です）。
+ルールは1つずつ、[`rules/`](../../rules) の中のJSONファイルです。どのルールにも根拠のURLと、根拠を最後に読んだ日が書いてあります。バージョン 0.9.0 のルールは次のもので全部です（ファイルは9つ。うち3つがUSBの省電力の点検です）。
 
 - **USBの省電力（セレクティブ サスペンド）が有効。** Windows。使っていない間に、WindowsがUSB機器を止めることがあります。キャプチャー機器・カメラ・オーディオ機器では、接続が切れる原因になることがあります。無効にする手順を見せます。根拠：[Microsoft](https://learn.microsoft.com/windows-hardware/drivers/usbcon/usb-selective-suspend)
 - **同じ点検（電源オプションにこの設定が表示されないPC）。** Windows。設定はWindowsの電源のAPIで読むので、表示されていなくても読めます。手順には、Microsoftが案内している `powercfg` コマンドを使います。この設定そのものが無いPCでは、「この点検は当てはまりません」と出します。根拠：[Microsoft](https://learn.microsoft.com/troubleshoot/microsoftteams/teams-rooms-and-devices/usb-selective-suspend-status-unhealthy)
@@ -84,18 +84,20 @@ macOSでいま当てはまる設定のルールはMP4の1つだけです。異�
 [リリースのページ](https://github.com/kajisho5/Livecanary/releases)からインストーラーを落とします。いちばん上が最新のバージョンです。新しいバージョンはまず「プレリリース」として出し、3日後に「最新」にします。Livecanary が知らせるのは「最新」だけです。古いバージョンの上から入れても、Livecanary のフォルダの中身（設定、基準、記録）はそのまま残ります（GitHubのWindowsとmacOSのマシンで、実際のインストーラーで確かめました）。
 
 - Windows（64ビット）：`Livecanary_<バージョン>_x64-setup.exe`
-- macOS（Appleシリコン）：`Livecanary_<バージョン>_aarch64.dmg`
+- macOS（AppleシリコンとIntel）：`Livecanary_<バージョン>_universal.dmg`。バージョン 0.8.1 までのMac用はAppleシリコンだけのもので、名前は `Livecanary_<バージョン>_aarch64.dmg` です
 
 **署名**
 
 - Windows：インストーラーにコード署名が無いので、WindowsがSmartScreenの警告を出します
 - macOS：バージョン 0.8.1 から、Developer ID で署名し、Appleの公証を受けています。GitHubのmacOSのマシンで、.dmg に「ブラウザーで落とした」印を付けてから、macOS自身の確認（`spctl`）にかけました。アプリは「公証済みの Developer ID」として受け入れられ、起動しました。実際のMacではまだ試していません。0.8.0 までは公証を受けていません。開き方はAppleが[開発元が不明なアプリを開く方法](https://support.apple.com/guide/mac-help/mh40616/mac)で案内しています
 
-IntelのMac用とLinux用はありません。
+バージョン 0.9.0 から、Mac用のアプリは1つで、AppleシリコンのMacでもIntelのMacでも動きます（ユニバーサルバイナリ）。GitHubのAppleシリコンとIntelのmacOSのマシンで起動を確かめました。実際のMacではまだ試していません。
+
+Linux用はありません。
 
 ## いまの状態
 
-**バージョン 0.8.1、試作の段階です。** 頼りにする前に読んでください。
+**バージョン 0.9.0、試作の段階です。** 頼りにする前に読んでください。
 
 確かめたこと
 
