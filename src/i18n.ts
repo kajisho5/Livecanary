@@ -110,7 +110,7 @@ const words = {
   approximate: { en: "approximate", ja: "おおよそ" },
   sendingNote: {
     en: "Sending and receiving are what the whole PC moves now, not what your line can carry.",
-    ja: "上りと下りは、このPC全体でいま送っている量と受け取っている量です。回線の上限ではありません。",
+    ja: "上りと下りはこのPC全体でいま送っている量と受け取っている量です。回線の上限ではありません。",
   },
   memoryNote: {
     en: "On this PC, memory is worked out by Livecanary from the counts the OS gives, so it is approximate.",

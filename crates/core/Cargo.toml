@@ -14,9 +14,9 @@ chrono = { version = "0.4.45", default-features = false, features = ["clock", "s
 regex = "1"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
-# Microsoft's own bindings to the Windows API. Used only to read: power settings and the
-# properties of audio endpoints,
-# and the network, CPU, GPU and memory totals. Same version as the one the app already uses through Tauri.
+# Microsoft's own bindings to the Windows API. Used only to read: power settings, the properties
+# of audio endpoints, and the network, CPU, GPU and memory totals. Same version as the one the app
+# already uses through Tauri.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
