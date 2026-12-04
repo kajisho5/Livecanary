@@ -6,5 +6,5 @@ src-tauri/gen/
 .DS_Store
 .astro/
 
-# fix-layout-shift の記録と動画
+# fix-layout-shift（claude.ai に登録したスキル）の記録と動画
 out/layout-shift/
