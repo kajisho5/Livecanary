@@ -137,7 +137,7 @@ const base: Report = {
 
 const withRow = (r: Report, next: Row): Report => ({ ...r, rows: r.rows.map((x) => (x.id === next.id ? next : x)) });
 
-const scenes: Record<string, Report> = {
+export const scenes: Record<string, Report> = {
   clear: base,
   check: {
     ...withRow(
