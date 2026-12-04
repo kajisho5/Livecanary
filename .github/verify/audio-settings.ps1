@@ -49,23 +49,19 @@ function Find-TopWindow([string]$pattern, [int]$seconds = 20) {
 }
 
 function Find-All($root, [string]$kind) {
-  $type = $CT.GetField($kind).GetValue($null)
-  $cond = New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty, $type)
-  return @($root.FindAll($Scope::Descendants, $cond))
+  return @($root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.$kind" })
 }
 
 function Find-One($root, [string]$kind, [string]$pattern) {
   $hit = Find-All $root $kind | Where-Object { $_.Current.Name -like $pattern } | Select-Object -First 1
-  if (-not $hit) { throw "no $kind like '$pattern' in '$($root.Current.Name)'" }
+  if (-not $hit) { Dump-Tree $root; Shot "missing-$kind"; throw "no $kind like '$pattern' in '$($root.Current.Name)'" }
   return $hit
 }
 
 function Dump-Tree($root) {
   foreach ($e in $root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
     $c = $e.Current
-    if ($c.ControlType -in @($CT::Button, $CT::CheckBox, $CT::RadioButton, $CT::TabItem, $CT::ListItem, $CT::ComboBox, $CT::Text)) {
-      Say ("    {0,-12} enabled={1,-5} '{2}'" -f $c.ControlType.ProgrammaticName.Replace('ControlType.', ''), $c.IsEnabled, ($c.Name -replace "\s+", ' '))
-    }
+    Say ("    {0,-12} enabled={1,-5} '{2}'" -f $c.ControlType.ProgrammaticName.Replace('ControlType.', ''), $c.IsEnabled, ($c.Name -replace "\s+", ' '))
   }
 }
 
