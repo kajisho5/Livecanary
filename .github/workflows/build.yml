@@ -52,6 +52,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
+      - name: Network adapters on this machine, and what each counts during a download
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-NetAdapter -IncludeHidden | Sort-Object ifIndex | Format-Table -AutoSize ifIndex, Name, InterfaceDescription, Status, HardwareInterface, Virtual, ConnectorPresent, MediaType, LowerLayerInterfaceIndices, HigherLayerInterfaceIndices | Out-String -Width 400
+          Get-NetIPInterface -AddressFamily IPv4 | Sort-Object ifIndex | Format-Table -AutoSize ifIndex, InterfaceAlias, ConnectionState | Out-String -Width 200
+          $before = Get-NetAdapterStatistics | Select-Object Name, ReceivedBytes
+          curl.exe -sSfL -o NUL "https://speed.cloudflare.com/__down?bytes=50000000"
+          $after = Get-NetAdapterStatistics | Select-Object Name, ReceivedBytes
+          foreach ($a in $after) { $b = $before | Where-Object Name -eq $a.Name; "{0}: received {1} bytes during a 50000000-byte download" -f $a.Name, ($a.ReceivedBytes - $b.ReceivedBytes) }
       - name: Core tests (also what the real Windows or macOS API returns)
         # The graph test downloads a file of known size and checks the bytes the PC counted.
         # Only this check uses the network; the app itself never does.
