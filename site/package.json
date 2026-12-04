@@ -1,0 +1,23 @@
+{
+  "name": "livecanary-site",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "The landing page of Livecanary, built with Astro for GitHub Pages.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/react": "7.1.9",
+    "@fontsource/ibm-plex-sans": "5.3.0",
+    "@fontsource/ibm-plex-sans-jp": "5.3.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@tauri-apps/api": "2.13.0",
+    "astro": "7.4.14",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5"
+  }
+}

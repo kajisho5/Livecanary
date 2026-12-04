@@ -12,6 +12,7 @@
 設定は変えません。PCの情報は送りません。配信キーも読みません。</p>
 
 <p align="center">
+  <a href="https://kajisho5.github.io/Livecanary/ja/">紹介のページ</a> ·
   <a href="https://github.com/kajisho5/Livecanary/releases"><b>ダウンロード</b></a> ·
   <a href="#何を見ているか">何を見ているか</a> ·
   <a href="#絶対にしないこと">絶対にしないこと</a> ·

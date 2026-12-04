@@ -1,0 +1,53 @@
+@import "tailwindcss";
+/* The app's parts are drawn on the page, so their classes are needed too. */
+@source "../../src";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-sans-jp/400.css";
+@import "@fontsource/ibm-plex-sans-jp/500.css";
+@import "@fontsource/ibm-plex-sans-jp/600.css";
+
+/* The values in DESIGN.md, the same as the app's src/index.css. */
+@theme {
+  --color-panel: #1e2127;
+  --color-well: #0c0d10;
+  --color-raised: #262a31;
+  --color-edge: #31353d;
+  --color-ink: #f3f1ec;
+  --color-mute: #a3a7ae;
+  --color-faint: #4b5059;
+  --color-amber: #ffb020;
+  --color-on-amber: #1b1300;
+  --color-red: #ff4d4d;
+  --color-on-red: #ffffff;
+  --font-sans: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: var(--color-panel);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 400;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+/* Keep the last line of a paragraph from holding a single word or a lone "ん。". */
+p,
+li {
+  text-wrap: pretty;
+}
+
+/* Japanese headings break between phrases where the browser can. */
+h1,
+h2 {
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+
+a:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}

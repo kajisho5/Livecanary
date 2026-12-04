@@ -7,7 +7,8 @@
 
 import type { CrashList, Finding, LoadPoint, LoadView, Outcome, Part, Report, Row, SelfReport, Settings, TimelineEvent, UpdateView } from "../types";
 
-const params = new URLSearchParams(window.location.search);
+// The landing page draws these scenes while it is built, where there is no window.
+const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
 const scene = params.get("scene") ?? "check";
 
 const usb: Finding = {
