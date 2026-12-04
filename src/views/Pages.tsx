@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import type { View } from "../App";
 import { getTimeline, openSource, openTarget } from "../backend";
-import { clock, dayAndClock, t } from "../i18n";
+import { clock, day, dayAndClock, t } from "../i18n";
 import type { Finding, Lang, Report, Settings, TimelineEvent, UpdateView } from "../types";
 import { UpdateSettings } from "./Update";
 import { statusLabel } from "../i18n";
@@ -89,8 +89,8 @@ export function ChangesView({
       lead={`${t(lang, "changesKicker")} ${since}`}
       footer={<span>{t(lang, "baselineLocal")}</span>}
     >
-      {changes.map((c) => (
-        <div key={c.key} className="flex gap-3 border-t border-edge pt-4">
+      {changes.map((c, i) => (
+        <div key={`${c.key}-${i}`} className="flex gap-3 border-t border-edge pt-4">
           <Glyph status={c.level === "info" ? "clear" : "check"} lang={lang} size={22} />
           <div className="flex min-w-0 flex-col gap-1.5">
             <div className="text-[15px] leading-snug font-semibold">{c.title[lang]}</div>
@@ -134,21 +134,25 @@ export function TimelineView({ lang, onBack }: { lang: Lang; onBack: () => void 
       {error && <p className="m-0 text-[13px] break-all text-mute">{error}</p>}
       {events && events.length === 0 && <p className="m-0 text-sm text-mute">{t(lang, "timelineEmpty")}</p>}
       {newestFirst.map((e, i) => (
-        <div key={`${e.at}-${i}`} className="flex items-start gap-3 border-t border-edge pt-3">
-          <div className="w-11 shrink-0 pt-px text-sm text-mute tabular-nums" title={e.at}>
-            {clock(e.at)}
+        <Fragment key={`${e.at}-${i}`}>
+          {/* The record keeps 30 days: each day starts with its date, so 21:14 today is not 21:14 yesterday. */}
+          {(i === 0 || day(e.at, lang) !== day(newestFirst[i - 1].at, lang)) && <Section>{day(e.at, lang)}</Section>}
+          <div className="flex items-start gap-3 border-t border-edge pt-3">
+            <div className="w-11 shrink-0 pt-px text-sm text-mute tabular-nums" title={e.at}>
+              {clock(e.at)}
+            </div>
+            <div className="flex min-w-0 grow flex-col items-start gap-1.5 text-[15px] leading-snug">
+              <span className={e.level === "info" ? "" : "font-semibold"}>{e.text[lang]}</span>
+              {e.level === "critical" && <Chip tone="red">{statusLabel.alert[lang]}</Chip>}
+              {e.level === "warn" && <Chip tone="amber">{statusLabel.check[lang]}</Chip>}
+              {e.clue && (
+                <span className="text-sm leading-normal text-mute">
+                  {t(lang, "clue")}: {e.clue[lang]}
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex min-w-0 grow flex-col items-start gap-1.5 text-[15px] leading-snug">
-            <span className={e.level === "info" ? "" : "font-semibold"}>{e.text[lang]}</span>
-            {e.level === "critical" && <Chip tone="red">{statusLabel.alert[lang]}</Chip>}
-            {e.level === "warn" && <Chip tone="amber">{statusLabel.check[lang]}</Chip>}
-            {e.clue && (
-              <span className="text-sm leading-normal text-mute">
-                {t(lang, "clue")}: {e.clue[lang]}
-              </span>
-            )}
-          </div>
-        </div>
+        </Fragment>
       ))}
     </Page>
   );
@@ -278,8 +282,12 @@ export function SettingsView({
 export function DetailsView({ lang, report, onBack }: { lang: Lang; report: Report; onBack: () => void }) {
   const used = report.devices.filter((d) => d.used_by_obs);
   const other = report.devices.filter((d) => !d.used_by_obs);
+  // An empty list read from the PC is "none"; a list that could not be read is not.
+  const listRead = !report.unknown.some((u) => u.key === "devices");
   const list = (devices: typeof used) =>
-    devices.length === 0 ? (
+    !listRead && devices.length === 0 ? (
+      <p className="m-0 text-sm text-mute">{t(lang, "listNotRead")}</p>
+    ) : devices.length === 0 ? (
       <p className="m-0 text-sm text-mute">{t(lang, "nothingHere")}</p>
     ) : (
       devices.map((d) => (

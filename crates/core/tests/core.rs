@@ -528,7 +528,7 @@ fn reads_obs_files_and_never_claims_what_it_did_not_read() {
     std::fs::write(dir.join("basic/profiles/Show/basic.ini"), "\u{feff}[Output]\nMode=Advanced\n[AdvOut]\nRecFormat2=MP4\n").unwrap();
 
     let mut sheet = FactSheet::new("windows", "t");
-    let log = probe::probe_obs_files(&mut sheet, &dir, true).unwrap();
+    let log = probe::probe_obs_files(&mut sheet, &dir, Some(true)).unwrap();
     assert_eq!(sheet.get_str("obs.version"), Some("33.0.1"));
     assert_eq!(sheet.get_bool("obs.streaming"), Some(true));
     assert_eq!(sheet.get_str("obs.recording_format"), Some("mp4"));
@@ -543,13 +543,19 @@ fn reads_obs_files_and_never_claims_what_it_did_not_read() {
 
     // OBS is not running: the log's "streaming" line is stale and must not count as live.
     let mut sheet = FactSheet::new("windows", "t");
-    probe::probe_obs_files(&mut sheet, &dir, false);
+    probe::probe_obs_files(&mut sheet, &dir, Some(false));
     assert_eq!(sheet.get_bool("obs.streaming"), Some(false));
+
+    // Whether OBS runs could not be read: then whether it is live is not known either.
+    let mut sheet = FactSheet::new("windows", "t");
+    probe::probe_obs_files(&mut sheet, &dir, None);
+    assert_eq!(sheet.facts["obs.streaming"].status, Status::Unknown);
+    assert_eq!(sheet.facts["obs.recording"].status, Status::Unknown);
 
     let empty = dir.join("empty");
     std::fs::create_dir_all(&empty).unwrap();
     let mut sheet = FactSheet::new("windows", "t");
-    assert!(probe::probe_obs_files(&mut sheet, &empty, true).is_none());
+    assert!(probe::probe_obs_files(&mut sheet, &empty, Some(true)).is_none());
     assert_eq!(sheet.get("obs.version"), None);
     assert_eq!(obsconfig::latest_log(&empty), None);
     std::fs::remove_dir_all(&dir).unwrap();
@@ -802,9 +808,10 @@ fn clear_is_only_said_where_something_was_checked() {
     let report = report::build(&sheet, &all, None, &[], noon());
     assert_eq!(report.state, State::Clear);
     assert_eq!(row(&report, "compat").status, RowStatus::NoData, "no compatibility rules exist yet, so never 'clear'");
-    assert_eq!(row(&report, "settings").status, RowStatus::Clear);
+    assert_eq!(row(&report, "settings").status, RowStatus::NoData, "some settings rules could not be judged");
     assert_eq!(row(&report, "changes").status, RowStatus::NoData);
     assert_eq!(report.devices[0].name, "Delta Capture 4K");
+    assert_eq!(row(&judged(), "settings").status, RowStatus::Clear, "every rule judged and none found anything");
     assert_eq!(report.rules_date.as_deref(), Some("2026-12-04"));
 
     let mut bare = FactSheet::new("windows", "t");
@@ -872,6 +879,90 @@ fn audio_lag_in_the_log_is_an_early_sign() {
     assert_eq!((report.state, row(&report, "signs").status), (State::Check, RowStatus::Check));
 }
 
+fn judged() -> report::Report {
+    let mut sheet = judged_sheet();
+    sheet.confirm("obs.stream_ended", false, "test");
+    report::build(&sheet, &rules::bundled(), None, &[], noon())
+}
+
+#[test]
+fn a_rule_that_could_not_be_judged_is_never_shown_as_clear() {
+    let all = rules::bundled();
+    let mut sheet = judged_sheet();
+    sheet.confirm("obs.stream_ended", false, "test");
+    sheet.unknown("network.default_route_wifi", "test");
+    let report = report::build(&sheet, &all, None, &[], noon());
+    let settings = row(&report, "settings");
+    assert_eq!(settings.status, RowStatus::NoData);
+    let count = all.iter().filter(|r| r.pillar == rules::Pillar::Settings && r.os != "macos").count();
+    assert_eq!(settings.summary.ja, format!("このPCに当てはまるルール {count} 件のうち 1 件は、必要なことを読み取れず、判断できませんでした"));
+
+    // The same for the early signs: the unclean restarts could not be read.
+    let mut sheet = judged_sheet();
+    sheet.confirm("obs.stream_ended", true, "test");
+    sheet.unknown("os.unclean_restarts_7d", "test");
+    let report = report::build(&sheet, &all, None, &[], noon());
+    assert_eq!(row(&report, "signs").status, RowStatus::NoData);
+}
+
+#[test]
+fn what_the_baseline_has_but_cannot_be_read_now_is_not_called_the_same() {
+    let base = windows_sheet();
+    let mut sheet = windows_sheet();
+    sheet.devices_status = Some(Fact { value: Value::Null, status: Status::Unknown, how: "test".into() });
+    let report = report::build(&sheet, &rules::bundled(), Some(&base), &[], noon());
+    let changes = row(&report, "changes");
+    assert_eq!(changes.status, RowStatus::NoData);
+    assert_eq!(changes.summary.ja, "基準にあるもののうち 1 件は今回読み取れなかったので比べていません");
+
+    let mut sheet = windows_sheet();
+    sheet.unknown("obs.version", "test");
+    assert_eq!(snapshot::not_compared(&base, &sheet), 1);
+    assert_eq!(snapshot::not_compared(&base, &windows_sheet()), 0);
+}
+
+#[test]
+fn one_of_two_identical_devices_missing_is_a_device_missing() {
+    let mut base = windows_sheet();
+    base.devices = vec![device("Orbit Cam S", "Camera", "USB\\1", true), device("Orbit Cam S", "Camera", "USB\\2", true)];
+    let mut now = base.clone();
+    now.devices.remove(0);
+    let changes = snapshot::diff(&base, &now);
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!((changes[0].key.as_str(), changes[0].level), ("device.removed:Orbit Cam S", Level::Warn));
+
+    // The monitor sees it drop out too, and come back.
+    let mut monitor = Monitor::default();
+    monitor.observe(&base, None, noon(), &[]);
+    let events = monitor.observe(&now, None, noon() + Duration::seconds(5), &[]);
+    assert_eq!(events.iter().map(|e| e.kind.clone()).collect::<Vec<_>>(), [EventKind::DeviceRemoved]);
+    let events = monitor.observe(&base, None, noon() + Duration::seconds(10), &[]);
+    assert_eq!(events.iter().map(|e| e.kind.clone()).collect::<Vec<_>>(), [EventKind::DeviceReturned]);
+}
+
+#[test]
+fn a_look_that_cannot_read_the_process_list_is_not_obs_stopping() {
+    let mut monitor = Monitor::default();
+    let mut sheet = windows_sheet();
+    sheet.confirm("obs.streaming", true, "test");
+    monitor.observe(&sheet, None, noon(), &[]);
+    sheet.unknown("obs.running", "test");
+    sheet.unknown("obs.streaming", "test");
+    assert!(monitor.observe(&sheet, None, noon() + Duration::seconds(5), &[]).is_empty());
+    // It really stopped: that is seen on the next look that can read it.
+    sheet.confirm("obs.running", false, "test");
+    sheet.confirm("obs.streaming", false, "test");
+    let events = monitor.observe(&sheet, None, noon() + Duration::seconds(10), &[]);
+    assert_eq!(events[0].kind, EventKind::ObsStoppedWhileLive);
+}
+
+#[test]
+fn reads_mac_audio_devices_with_their_sample_rate() {
+    // The line OBS 30 to 32 write (plugins/mac-capture/mac-audio.c).
+    let log = obslog::parse("12:00:00.000: coreaudio: Device 'Nimbus Audio 8' [48000 Hz] initialized\n");
+    assert_eq!(log.audio_devices, ["Nimbus Audio 8"]);
+}
+
 // ---- Lighter looks ---------------------------------------------------------------------------
 
 #[test]
@@ -883,6 +974,9 @@ fn a_lighter_look_keeps_what_the_last_full_look_found() {
     assert_eq!(sheet.devices_status, previous.devices_status);
     assert_eq!(sheet.get("power.usb_selective_suspend_ac"), previous.get("power.usb_selective_suspend_ac"));
     assert_eq!(sheet.get_str("os.version"), Some("Windows 11"));
+    previous.confirm("network.default_route_wifi", true, "test");
+    let (sheet, _) = probe::take_with(noon(), probe::Depth::Devices, Some(&previous));
+    assert_eq!(sheet.get_bool("network.default_route_wifi"), Some(true), "read on a full look only, so kept until the next one");
     assert!(sheet.facts.contains_key("obs.running"), "the OBS process is looked at every time");
 }
 

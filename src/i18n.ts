@@ -56,10 +56,12 @@ const words = {
   devicesUsed: { en: "Used by OBS", ja: "OBSで使用中" },
   devicesOther: { en: "Other devices", ja: "そのほかの機材" },
   notRead: { en: "Could not be read", ja: "読み取れなかったもの" },
+  listNotRead: { en: "The device list could not be read.", ja: "機材の一覧を読み取れませんでした。" },
   driver: { en: "driver", ja: "ドライバー" },
   nothingHere: { en: "Nothing here.", ja: "ありません。" },
   loading: { en: "Reading…", ja: "読み取り中…" },
   failed: { en: "Livecanary could not read this PC.", ja: "このPCを読み取れませんでした。" },
+  notSaved: { en: "Livecanary could not save this.", ja: "保存できませんでした。" },
   retry: { en: "Try again", ja: "もう一度試す" },
   thirdParty: {
     en: "Livecanary is a third-party tool. It is not made by or affiliated with the OBS Project.",
@@ -232,6 +234,13 @@ export function selfLead(lang: Lang, at: string): string {
 export function clock(at: string): string {
   const m = /T(\d{2}:\d{2})/.exec(at);
   return m ? m[1] : at;
+}
+
+/** The date alone, written as in the window's other dates. */
+export function day(at: string, lang: Lang): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(at);
+  if (!m) return at;
+  return lang === "ja" ? `${Number(m[2])}月${Number(m[3])}日` : `${m[1]}-${m[2]}-${m[3]}`;
 }
 
 export function dayAndClock(at: string, lang: Lang): string {

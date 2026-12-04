@@ -295,7 +295,7 @@ pub fn attach_driver_versions(devices: &mut [Device], versions: &BTreeMap<String
 pub const PC_STATE_SCRIPT: &str = "$o = [ordered]@{}; \
 try { $o.routes = @(Get-NetRoute | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '::/0' } | ForEach-Object { $a = Get-NetAdapter -InterfaceIndex $_.ifIndex -ErrorAction SilentlyContinue; [pscustomobject]@{ metric = [int64]$_.RouteMetric + [int64]$_.InterfaceMetric; adapter = $a.Name; medium = $a.NdisPhysicalMedium; up = ($a.Status -eq 'Up') } }) } catch { $o.routes_error = $_.Exception.Message }; \
 try { $o.reboot = [bool](New-Object -ComObject Microsoft.Update.SystemInfo).RebootRequired } catch { $o.reboot_error = $_.Exception.Message }; \
-try { $o.unclean = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = (Get-Date).AddDays(-7) } | ForEach-Object { $_.TimeCreated.ToString('yyyy-MM-dd HH:mm') }) } catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $o.unclean = @() } else { $o.unclean_error = $_.Exception.Message } }; \
+try { $o.unclean = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Microsoft-Windows-Kernel-Power'; Id = 41; StartTime = (Get-Date).AddDays(-7) } | ForEach-Object { $_.TimeCreated.ToString('yyyy-MM-dd HH:mm', [cultureinfo]::InvariantCulture) }) } catch { if ($_.FullyQualifiedErrorId -like 'NoMatchingEventsFound*') { $o.unclean = @() } else { $o.unclean_error = $_.Exception.Message } }; \
 $o | ConvertTo-Json -Compress -Depth 4";
 
 /// Reads the answer of [`PC_STATE_SCRIPT`] into facts.

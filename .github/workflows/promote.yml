@@ -20,7 +20,7 @@ jobs:
     name: Make a release the latest after 3 days
     runs-on: ubuntu-latest
     steps:
-      - name: Promote the newest pre-release that is at least 3 days old
+      - name: Promote the newest pre-release once it is 3 days old
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -30,14 +30,19 @@ jobs:
           current=$(gh api "repos/$REPO/releases/latest" --jq '.tag_name' 2>/dev/null || true)
           echo "latest now: ${current:-none}"
           cutoff=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          # Pre-releases that are not drafts, have a plain version (no "-beta"), and were
-          # published before the cut-off. The newest version of these is the candidate.
-          candidate=$(echo "$releases" | jq -r --arg cutoff "$cutoff" '
-            [ .[] | select(.prerelease and (.draft | not) and .published_at <= $cutoff)
+          # The newest pre-release that is not a draft and has a plain version (no "-beta").
+          # An older pre-release is never promoted: a newer one replaced it, often because it
+          # was found wrong. The newest one waits until it is 3 days old.
+          newest=$(echo "$releases" | jq -c '
+            [ .[] | select(.prerelease and (.draft | not))
                   | select(.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) ]
-            | sort_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) | last | .tag_name // empty')
-          if [ -z "$candidate" ]; then
+            | sort_by(.tag_name | ltrimstr("v") | split(".") | map(tonumber)) | last // empty')
+          if [ -z "$newest" ]; then
             echo "nothing to promote"; exit 0
+          fi
+          candidate=$(echo "$newest" | jq -r '.tag_name')
+          if [ "$(echo "$newest" | jq -r --arg cutoff "$cutoff" '.published_at <= $cutoff')" != "true" ]; then
+            echo "$candidate is not 3 days old yet"; exit 0
           fi
           if [ -n "$current" ]; then
             newer=$(printf '%s\n%s\n' "${current#v}" "${candidate#v}" | sort -V | tail -n1)

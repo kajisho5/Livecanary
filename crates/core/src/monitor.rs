@@ -24,13 +24,30 @@ pub struct Monitor {
     log_events_seen: usize,
 }
 
+/// The names in `was` that `now` has fewer of, once for each one missing.
+fn missing(was: &[String], now: &[String]) -> Vec<String> {
+    let mut left: Vec<&String> = now.iter().collect();
+    let mut gone = Vec::new();
+    for name in was {
+        match left.iter().position(|n| *n == name) {
+            Some(i) => {
+                left.remove(i);
+            }
+            None => gone.push(name.clone()),
+        }
+    }
+    gone
+}
+
 impl Monitor {
     /// Returns the events that happened since the last call. The first call only records the
     /// starting point: what was already true before Livecanary started is not an event.
     pub fn observe(&mut self, sheet: &FactSheet, log: Option<&ObsLog>, now: DateTime<Local>, history: &[Event]) -> Vec<Event> {
         let at = now.to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
-        let obs_running = sheet.get_bool("obs.running").unwrap_or(false);
-        let streaming = sheet.get_bool("obs.streaming").unwrap_or(false);
+        // A look that could not read these is not a change: OBS did not stop because the
+        // process list could not be read once.
+        let obs_running = sheet.get_bool("obs.running").unwrap_or(self.obs_running);
+        let streaming = sheet.get_bool("obs.streaming").unwrap_or(self.streaming);
         let devices_known = sheet.devices_status.as_ref().is_some_and(|f| f.status == crate::facts::Status::Confirmed);
         let devices: Vec<String> =
             sheet.devices.iter().filter(|d| is_show_device(&d.class)).map(|d| d.name.clone()).collect();
@@ -48,12 +65,13 @@ impl Monitor {
         if self.seen_once {
             // Devices first, so a failure that follows can see them as "shortly before".
             if self.devices_known && devices_known {
-                for name in self.devices.iter().filter(|n| !devices.contains(n)) {
+                // Counted by name, so one of two identical devices dropping out is still seen.
+                for name in missing(&self.devices, &devices) {
                     let level = if self.streaming || streaming { Level::Critical } else { Level::Warn };
                     push(&mut events, EventKind::DeviceRemoved, level,
                         Text::new(format!("{name} dropped out"), format!("{name} が切れました")), Some(name.clone()));
                 }
-                for name in devices.iter().filter(|n| !self.devices.contains(n)) {
+                for name in missing(&devices, &self.devices) {
                     push(&mut events, EventKind::DeviceReturned, Level::Info,
                         Text::new(format!("{name} connected"), format!("{name} がつながりました")), Some(name.clone()));
                 }

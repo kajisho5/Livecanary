@@ -72,6 +72,18 @@ pub fn damaged_path(path: &Path) -> PathBuf {
     with_suffix(path, ".damaged")
 }
 
+/// `name` if nothing is there yet, otherwise `name.2`, `name.3` and so on: a file set aside
+/// earlier is never replaced by a later one (renaming onto a file replaces it on Windows).
+fn unused(name: PathBuf) -> PathBuf {
+    if !name.exists() {
+        return name;
+    }
+    (2u32..)
+        .map(|n| with_suffix(&name, &format!(".{n}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(name)
+}
+
 pub fn newer_path(path: &Path, format: u32) -> PathBuf {
     with_suffix(path, &format!(".format-{format}"))
 }
@@ -125,10 +137,10 @@ pub fn load<T: DeserializeOwned>(path: &Path, format: u32) -> Loaded<T> {
     // Move the unreadable file out of the way, under a name that says what it is. If it cannot
     // be moved it stays where it is: the next save then fails and says so, rather than
     // overwriting it.
-    let aside = match newer {
+    let aside = unused(match newer {
         Some(found) => newer_path(path, found),
         None => damaged_path(path),
-    };
+    });
     let moved = std::fs::rename(path, &aside);
     let why = match moved {
         Ok(()) => why,
@@ -171,7 +183,7 @@ pub fn save<T: Serialize + DeserializeOwned>(path: &Path, format: u32, value: &T
             return Err(format!("{name} was written by a newer Livecanary (format {found}) and was not replaced"));
         }
         Err(ReadError::Bad(_)) => {
-            std::fs::rename(path, damaged_path(path)).map_err(|e| format!("{name} is damaged and could not be set aside: {e}"))?;
+            std::fs::rename(path, unused(damaged_path(path))).map_err(|e| format!("{name} is damaged and could not be set aside: {e}"))?;
         }
     }
     let text = serde_json::to_string_pretty(&EnvelopeOut { format, data: value }).map_err(|e| format!("could not put {name} into words: {e}"))?;
@@ -267,6 +279,18 @@ mod tests {
         save(&path, 1, &thing(2)).unwrap();
         assert_eq!(load::<Thing>(&copy_path(&path), 1).value, Some(thing(1)));
         assert_eq!(load::<Thing>(&path, 1).value, Some(thing(2)));
+    }
+
+    #[test]
+    fn a_second_damaged_file_does_not_replace_the_first() {
+        let dir = TestDir::new("damaged-twice");
+        let path = dir.0.join("thing.json");
+        for broken in ["first", "second"] {
+            std::fs::write(&path, broken).unwrap();
+            load::<Thing>(&path, 1);
+        }
+        assert_eq!(std::fs::read_to_string(damaged_path(&path)).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(with_suffix(&damaged_path(&path), ".2")).unwrap(), "second");
     }
 
     #[test]
