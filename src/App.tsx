@@ -51,7 +51,8 @@ export function App() {
     setError(null);
     Promise.all([getReport(), getSettings()])
       .then(([r, s]) => {
-        setReport(r);
+        // null: the first look is still running. Its report arrives through onReport.
+        if (r) setReport(r);
         if (s.language_chosen) return setSettingsState(s);
         // First run: start in the system's language. It can be changed in Settings.
         const language = navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
