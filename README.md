@@ -109,7 +109,7 @@ counts. Nothing is sent to measure the line, and the numbers are kept in memory 
 only; they are not written to a file. Sending and receiving are what the whole PC moves, not what
 your line can carry. Livecanary does not judge these numbers as high or low.
 
-- Windows: `GetIfTable2` (hardware network interfaces), `GetSystemTimes`, `GlobalMemoryStatusEx`,
+- Windows: `GetIfTable2` (hardware network interfaces that have IP bound), `GetSystemTimes`, `GlobalMemoryStatusEx`,
   and the "GPU Engine" performance counters, taking the busiest engine as Task Manager does
   ([Microsoft's DirectX blog](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/);
   no reference page for the counter itself was found). On a PC with more than 64 processors the
@@ -119,6 +119,11 @@ your line can carry. Livecanary does not judge these numbers as high or low.
   worked out by Livecanary from those counts and shown as approximate. The GPU is always
   "Unknown": no documented way to read it was found.
 - A number that could not be read is a dotted line and "Unknown", never zero.
+- On GitHub's Windows machines (virtual machines), two network adapters counted the same
+  download in full: the virtual-machine adapter and the SR-IOV adapter under it. Only the one
+  with IP bound is counted, as Microsoft says nothing else can bind to the SR-IOV adapter. A
+  Windows PC whose network hardware is given to a Hyper-V virtual switch has no hardware adapter
+  with IP bound, so sending and receiving are "Unknown" there (not tried).
 
 ## What it never does
 

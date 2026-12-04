@@ -999,7 +999,7 @@ livecanary/
 
 | 数字 | 読み方 | 根拠 |
 |---|---|---|
-| 上り・下り | `GetIfTable2` の `MIB_IF_ROW2` の `OutOctets`・`InOctets`（64ビット）。管理者の権限は要らない | https://learn.microsoft.com/windows/win32/api/netioapi/nf-netioapi-getiftable2 、 https://learn.microsoft.com/windows/win32/api/netioapi/ns-netioapi-mib_if_row2 |
+| 上り・下り | `GetIfTable2` の `MIB_IF_ROW2` の `OutOctets`・`InOctets`（64ビット）。管理者の権限は要らない。数えるのは、実際の機材で、動いていて、TCP/IP がつながっているもの（`GetIpInterfaceTable` https://learn.microsoft.com/windows/win32/api/netioapi/nf-netioapi-getipinterfacetable ） | https://learn.microsoft.com/windows/win32/api/netioapi/nf-netioapi-getiftable2 、 https://learn.microsoft.com/windows/win32/api/netioapi/ns-netioapi-mib_if_row2 |
 | CPU | `GetSystemTimes` の差から出す（カーネルの時間にはアイドルが含まれる、と公式にある） | https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes |
 | メモリ | `GlobalMemoryStatusEx` の `dwMemoryLoad`（「使っている物理メモリのおおよその割合」） | https://learn.microsoft.com/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex |
 | GPU | パフォーマンスカウンターの「GPU Engine」の「Utilization Percentage」。タスクマネージャーは、いちばん忙しいエンジンの値を GPU 全体の値として出している、と Microsoft の DirectX のブログに書いてある。WDDM 2.0 以上のドライバーが要る | https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/ 。**カウンターそのものの説明のページは見つけられていない** |
@@ -1055,6 +1055,7 @@ Apple の開発者向けの説明には、この層の関数のページが無�
 - 2026-12-04：Mac のメモリは、OS が出す数から出し、画面に「おおよそ」と書く（本人の判断）。Mac の GPU は「分かりません」
 - 2026-12-04：画面は A。Windows の GPU は「GPU Engine」のカウンターを使う（どちらもおすすめどおり、本人の判断）
 - 実装のときに変えたこと：Mac のメモリの数え方は、21.6 に書いた「使っている、固定、圧縮のページ」ではなく、カーネルの説明にある「使えるメモリ」から出す（Apple 自身の説明に合わせるため）。Mac の上り・下りは `getifaddrs` ではなく64ビットの数を読む
+- 実装のときに変えたこと（2）：GitHub の Windows のマシン（仮想マシン）で、50MB を落とすと受け取った量が2.05倍になった。機材ごとに見ると、Hyper-V の機材と、その下の SR-IOV の機材（Mellanox）が、どちらも約50MBを数えていた。Microsoft の説明では、SR-IOV の機材には NetVSC しかつながらず、ほかの仕組みはつながらない（https://learn.microsoft.com/windows-hardware/drivers/network/overview-of-sr-iov-data-paths ）。実際に TCP/IP がつながっていたのは Hyper-V の機材だけだった。そこで「TCP/IP がつながっている機材だけを数える」にした。Hyper-V の仮想スイッチに実際の機材を渡しているPCでは、数える機材が無くなり「分かりません」になる（試していない）
 - 確かめ方：GitHub の Windows と Mac で、2回読んで上り・下り・CPU・メモリが出ること、1回読むのにかかる時間、決まった大きさ（50MB）のファイルを落としたときに受け取った量がほぼその大きさになること（2倍に数えていないこと）を確かめる
 
 ### 21.8 未確認
@@ -1062,3 +1063,4 @@ Apple の開発者向けの説明には、この層の関数のページが無�
 - 実際の配信PCでの数字（GitHub のマシンだけで確かめる予定）
 - macOS で上り・下りが2倍に出る報告が、いまの macOS でも起きるか
 - GPU が2つあるPC（内蔵と外付け）で、どちらの値になるか
+- Hyper-V の仮想スイッチに実際の機材を渡しているPC（上り・下りが「分かりません」になるはず）

@@ -3,7 +3,9 @@
 //!
 //! Windows (Microsoft's documentation):
 //! - network: `GetIfTable2`, `OutOctets` and `InOctets` of the hardware interfaces that are up
+//!   and have IP bound (`GetIpInterfaceTable`)
 //!   https://learn.microsoft.com/windows/win32/api/netioapi/ns-netioapi-mib_if_row2
+//!   https://learn.microsoft.com/windows/win32/api/netioapi/nf-netioapi-getipinterfacetable
 //! - CPU: `GetSystemTimes` (kernel time includes idle time). Not shown on a PC with more than one
 //!   processor group, where it covers one group only
 //!   https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes
@@ -110,15 +112,39 @@ impl LoadReader {
 mod windows_read {
     use crate::load::{CpuTimes, Interface};
     use windows::Win32::Foundation::{FILETIME, WIN32_ERROR};
-    use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
+    use windows::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, GetIpInterfaceTable, MIB_IF_TABLE2, MIB_IPINTERFACE_TABLE};
     use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
     use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    use windows::Win32::System::Threading::GetSystemTimes;
+    use windows::Win32::Networking::WinSock::AF_UNSPEC;
+use windows::Win32::System::Threading::GetSystemTimes;
 
     /// The loopback interface type (IF_TYPE_SOFTWARE_LOOPBACK in ipifcons.h).
     const SOFTWARE_LOOPBACK: u32 = 24;
 
+    /// The interfaces that IPv4 or IPv6 is bound to. A virtual machine's SR-IOV adapter counts
+    /// the same traffic as the adapter above it, but only that upper adapter has IP bound
+    /// (Microsoft: "No other protocol stacks in the guest operating system can bind to the VF
+    /// miniport driver", https://learn.microsoft.com/windows-hardware/drivers/network/overview-of-sr-iov-data-paths).
+    /// Seen on GitHub's Windows machines: both adapters counted a download in full.
+    fn with_ip() -> Result<Vec<u32>, String> {
+        let mut table: *mut MIB_IPINTERFACE_TABLE = std::ptr::null_mut();
+        let status: WIN32_ERROR = unsafe { GetIpInterfaceTable(AF_UNSPEC, &mut table) };
+        if status.0 != 0 || table.is_null() {
+            return Err(format!("GetIpInterfaceTable failed with {}", status.0));
+        }
+        let mut out = Vec::new();
+        unsafe {
+            let count = (*table).NumEntries as usize;
+            for row in std::slice::from_raw_parts((*table).Table.as_ptr(), count) {
+                out.push(row.InterfaceIndex);
+            }
+            FreeMibTable(table as *const _);
+        }
+        Ok(out)
+    }
+
     pub fn network() -> Result<Vec<Interface>, String> {
+        let with_ip = with_ip()?;
         let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
         let status: WIN32_ERROR = unsafe { GetIfTable2(&mut table) };
         if status.0 != 0 || table.is_null() {
@@ -133,7 +159,7 @@ mod windows_read {
                 // Bit 0 of the flags: HardwareInterface. Virtual adapters (VPN, filters) would
                 // count the same traffic twice.
                 let hardware = row.InterfaceAndOperStatusFlags._bitfield & 1 == 1;
-                if !hardware || row.OperStatus != IfOperStatusUp || row.Type == SOFTWARE_LOOPBACK {
+                if !hardware || row.OperStatus != IfOperStatusUp || row.Type == SOFTWARE_LOOPBACK || !with_ip.contains(&row.InterfaceIndex) {
                     continue;
                 }
                 let len = row.Alias.iter().position(|c| *c == 0).unwrap_or(row.Alias.len());
@@ -146,7 +172,7 @@ mod windows_read {
             FreeMibTable(table as *const _);
         }
         if out.is_empty() {
-            return Err("Windows listed no hardware network interface that is up".into());
+            return Err("Windows listed no hardware network interface that is up and has IP bound".into());
         }
         Ok(out)
     }

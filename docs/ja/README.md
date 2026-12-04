@@ -65,9 +65,10 @@ macOSでいま当てはまる設定のルールはMP4の1つだけです。異�
 
 **PCの数字のグラフ。** 「予兆」の下に直近10分の細い線を出します。PC全体で送っている量と受け取っている量、CPU・GPU・メモリの使用率です。「30分のグラフを見る」で数字ごとのグラフを開けます。5秒ごとに、OSが持っている数字を読みます。回線を測るための通信は流しません。数字はアプリのメモリーに30分だけ持ち、ファイルには書きません。上りと下りはPC全体で動いている量です。回線の上限ではありません。数字が高いか低いかの判断はしません。
 
-- Windows：`GetIfTable2`（実際の機材のネットワーク）、`GetSystemTimes`、`GlobalMemoryStatusEx`、パフォーマンスカウンターの「GPU Engine」を読みます。GPUはタスクマネージャーと同じく、いちばん忙しいエンジンの値です（[MicrosoftのDirectXのブログ](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)。カウンターそのものの説明のページは見つけられていません）。プロセッサーが64個より多いPCでは、Windowsが1つのプロセッサーグループの分しか返さないため、CPUは「分かりません」と出します
+- Windows：`GetIfTable2`（実際の機材のネットワークのうち、TCP/IPがつながっているもの）、`GetSystemTimes`、`GlobalMemoryStatusEx`、パフォーマンスカウンターの「GPU Engine」を読みます。GPUはタスクマネージャーと同じく、いちばん忙しいエンジンの値です（[MicrosoftのDirectXのブログ](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/)。カウンターそのものの説明のページは見つけられていません）。プロセッサーが64個より多いPCでは、Windowsが1つのプロセッサーグループの分しか返さないため、CPUは「分かりません」と出します
 - macOS：`sysctl` の `NET_RT_IFLIST2`（EthernetとWi-Fiの64ビットの数）、`host_statistics`、`host_statistics64` を読みます。Appleはこれらをヘッダーとカーネルのソースでしか説明していません。メモリは、これらの数からLivecanaryが計算するので、「おおよそ」と書きます。GPUは、読み方の説明が見つからないので、いつも「分かりません」です
 - 読めなかった数字は点線と「分かりません」で出します。0としては描きません
+- GitHubのWindowsのマシン（仮想マシン）では、2つのネットワークの機材が、同じダウンロードをどちらも全部数えていました。仮想マシンの機材と、その下にあるSR-IOVの機材です。Microsoftの説明では、SR-IOVの機材にはほかの仕組みがつながりません。そこで、TCP/IPがつながっている機材だけを数えます。Hyper-Vの仮想スイッチに機材を渡しているWindowsのPCでは、TCP/IPがつながる実際の機材が無いので、上りと下りは「分かりません」になります（試していません）
 
 ## 絶対にしないこと
 
