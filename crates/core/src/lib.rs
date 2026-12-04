@@ -13,5 +13,6 @@ pub mod probe;
 pub mod report;
 pub mod rules;
 pub mod snapshot;
+pub mod statusfile;
 pub mod text;
 pub mod timeline;

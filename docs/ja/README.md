@@ -49,6 +49,10 @@
 
 [Releases](https://github.com/kajisho5/livecanary/releases) からお使いのOS用のインストーラーを落とします。
 
+## 結果のファイル
+
+いまの結果を、自分のフォルダの `status.json` に書きます。同じPCのほかのソフト（Livecarrier など）が読めます。書くのは全体の段階（`clear`・`look`・`alert`・`unknown`）と、当てはまったルールだけです。機材の情報、PCの名前、ユーザー名は書きません。どこにも送りません。形は [`docs/status-file.md`](../status-file.md)（英語）にあります。
+
 ## 設計書
 
 [docs/design.ja.md](../design.ja.md)
