@@ -101,10 +101,9 @@ export const w = {
   ] as Record<Lang, [string, string]>[],
   installTitle: { en: "Install", ja: "入れ方" },
   install: {
-    en: "The download opens the release page. Take the newest version at the top: the .exe for Windows, the .dmg for Mac. The Windows installer is not signed, so Windows shows a warning (SmartScreen) before it runs. The Mac app is checked by Apple (notarized) from version 0.8.1; for 0.8.0 and earlier, Apple explains how to open it.",
-    ja: "ダウンロードのボタンはリリースのページを開きます。いちばん上の新しいバージョンから、Windowsは .exe、Macは .dmg を落とします。Windows用のインストーラーには署名が無いので、Windowsは実行の前に警告（SmartScreen）を出します。Mac用はバージョン 0.8.1 からAppleの確認（公証）を受けています。0.8.0 までの開き方はAppleが案内しています。",
+    en: "The download opens the release page. Take the newest version at the top: the .exe for Windows, the .dmg for Mac. The Windows installer is not signed, so Windows shows a warning (SmartScreen) before it runs.",
+    ja: "ダウンロードのボタンはリリースのページを開きます。いちばん上の新しいバージョンから、Windowsは .exe、Macは .dmg を落とします。Windows用のインストーラーには署名が無いので、Windowsは実行の前に警告（SmartScreen）を出します。",
   },
-  appleHelp: { en: "Apple: open a Mac app from an unknown developer", ja: "Apple：開発元が不明なMacアプリを開く" },
   noLinux: { en: "There is no build for Linux.", ja: "Linux用はありません。" },
   source: { en: "Source code on GitHub", ja: "GitHubのソースコード" },
   notObs: {
