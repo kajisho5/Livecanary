@@ -109,7 +109,31 @@ OBS公式のログ解析ツールが Critical・Warning・Info の3段階なの�
 - 録音機材は読んで「前回との違い」に入れるが、ルールにはしていない（Microsoft の手順が出力の機材だけを扱っているため）
 - 「前回との違い」に入れる。OBSが使う再生機材で有効に変わったときは注意
 - 根拠：https://learn.microsoft.com/windows/win32/coreaudio/pkey-audioendpoint-disable-sysfx 、https://support.microsoft.com/windows/fix-distorted-or-crackling-audio-in-windows-5304e452-38a6-4f3b-83cd-664beb3e68aa
-- 入れていないもの：排他モードの許可、排他モードの優先、通信の設定（ほかの音を下げる）。何が起きるかは公式の説明があるが、設定値の読み方が公式の説明に見つからなかった。サンプルレートの食い違いも、公式の根拠が無いので入れていない
+- 入れていないもの：サンプルレートの食い違い。公式の根拠が無いため
+- 排他モードと通信の設定は、0.5.0 までは入れていなかった（読み方の公式の説明が無いため）。0.6.0 で、下の「公式でない読み方」で入れた
+
+**排他モードと通信の設定（Windows、0.6.0）**
+- 決定（2026-12-04、本人の了承。イシュー #7）：公式でない読み方（Windows が設定を保存している場所を読む）を使う。機材は開かない。実際に設定を切り替えて、保存された値が変わることを確かめたものだけ入れる。「公式の説明に無い読み方」であることを、ルールの文・設計書・説明書に書く
+- 確かめ方：GitHub の Windows（Windows Server 2022 と 2025、英語、仮想の音の機材 VB-CABLE）で、サウンドのコントロール パネルを窓へのメッセージで操作し、チェックや選択肢を1つずつ切り替えた。保存された値を前後で比べ、開き直した画面の表示も見た。スクリプトはブランチ `verify/audio-settings` の `.github/verify/`（製品には入れない）
+- 分かったこと
+
+| 設定 | 保存される場所 | 値 |
+|---|---|---|
+| アプリケーションによりこのデバイスを排他的に制御できるようにする | 機材のプロパティ（`{b3f8fa53-0004-438e-9003-51a46e139bfc}` の 3）。レジストリでは `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\{Render か Capture}\{機材}\Properties` | 1 チェックあり、0 なし |
+| 排他モードのアプリケーションを優先する | 同じ場所の 4 | 1 チェックあり、0 なし。「許可」を外すと、こちらも 0 になる |
+| 通信（ほかの音をどうするか） | `HKCU\Software\Microsoft\Multimedia\Audio` の `UserDuckingPreference` | 0 消音、1 80%下げる、2 50%下げる、3 何もしない |
+
+- 一度も変えていない機材・利用者には値が無い。そのとき画面は「許可・優先・80%」を出していた。画面を開いて閉じただけでは何も保存されない
+- 読み方：機材の2つは `IMMDevice::OpenPropertyStore(STGM_READ)` で、オーディオ拡張機能と同じように読む（キーだけが公式でない）。通信は `RegGetValueW`（読むだけ）で読む
+- 値が無いときの扱い（2026-12-04、本人の決定）：Microsoft が説明している既定と見なす。排他モードは「許可して優先する」（https://learn.microsoft.com/windows/win32/coreaudio/exclusive-mode-streams ）、通信は「80%下げる」（https://learn.microsoft.com/windows/win32/coreaudio/stream-attenuation ）。そう見なしたことを、読んだ結果の説明とルールの文に書く。オーディオ拡張機能は今までどおり、値が無ければ「分からなかった」
+- 確かめたときに見なかった値・型は「分からなかった」
+- ルール（段階はどれも注意）
+  - `win-audio-exclusive-priority`：OBS が使う機材（再生と録音）で、許可して優先する。OBS が使っている最中でも、ほかのアプリが独り占めすると、その機材でのほかのアプリの音が止まる（公式の説明の範囲）
+  - `win-audio-exclusive-allowed`：許可するが優先しない。ほかのアプリが先に独り占めすると、共有で使う求めが通らない（IAudioClient::Initialize の説明）
+  - `win-communications-ducking`：通信が「消音」「80%」「50%」。OBS が取り込む PC の音も小さくなることがある
+- 直し方：サウンドのコントロール パネル（`mmsys.cpl`）を開くボタンと、Microsoft の説明にある手順
+- 「前回との違い」に、機材ごとの排他モードと、通信の設定を入れた。OBS が使う機材で排他が許可に変わったときは注意
+- 未確認：家庭用の Windows 10・11、英語以外の表示、本物の音の機材。Windows の更新で保存の場所が変わるか
 
 **候補（根拠確認はこれから。取れたものだけ入れる）**
 - スリープ・画面オフのタイマー

@@ -20,7 +20,7 @@
   },
   "message": {
     "en": "When Windows detects communications activity such as a call, it lowers or mutes the other sounds on this PC, as chosen on the Communications tab of the Sound control panel (by 80% by default). The PC sound that OBS captures can become quieter or silent while this lasts. A user who never changed this setting has no stored value, so Livecanary takes it to have the Windows default (reduce by 80%). Microsoft does not document where Windows stores this setting. Livecanary reads the place where Windows stored it when the setting was changed on test machines.",
-    "ja": "通話などの通信をWindowsが検知すると、ほかの音を小さくするか、消します。どうするかは、サウンドのコントロール パネルの「通信」タブで選んだとおりです（既定は80%小さくする）。その間、OBSが取り込んでいるPCの音も、小さくなったり消えたりすることがあります。一度も設定を変えていない場合は値が保存されていないので、Windowsの既定（80%小さくする）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
+    "ja": "通話などの通信をWindowsが検知すると、ほかの音を小さくするか、消します。どうするかはサウンドのコントロール パネルの「通信」タブで選んだとおりです（既定は80%小さくする）。その間、OBSが取り込んでいるPCの音も、小さくなったり消えたりすることがあります。一度も設定を変えていない場合は値が保存されていないので、Windowsの既定（80%小さくする）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
   },
   "fix": [
     {

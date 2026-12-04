@@ -16,7 +16,7 @@
   },
   "message": {
     "en": "On these devices, Windows lets an app take exclusive control when no other app is using the device (exclusive mode, without priority). Microsoft says that a request to use a device in shared mode fails while the device is used in exclusive mode. If another app takes one of these devices before OBS starts using it, OBS can fail to use it. A setting that was never changed has no stored value, so Livecanary takes it to have the Windows default (allowed). Microsoft does not document where Windows stores this setting. Livecanary reads the place where Windows stored it when the setting was changed on test machines.",
-    "ja": "これらの機材では、Windowsが、ほかのアプリが使っていないときに限り、アプリによる独り占め（排他モード）を許可しています。Microsoftの説明では、機材が独り占めされている間は、共有して使う求めが通りません。OBSが使い始める前にほかのアプリがこの機材を独り占めすると、OBSがその機材を使えないことがあります。一度も変えていない設定には値が保存されていないので、Windowsの既定（許可する）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
+    "ja": "これらの機材では、Windowsが、ほかのアプリが使っていないときに限り、アプリによる独り占め（排他モード）を許可しています。Microsoftの説明では、機材が独り占めされている間は、機材を共有して使おうとしても失敗します。OBSが使い始める前にほかのアプリがこの機材を独り占めすると、OBSがその機材を使えないことがあります。一度も変えていない設定には値が保存されていないので、Windowsの既定（許可する）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
   },
   "fix": [
     {

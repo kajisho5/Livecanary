@@ -16,7 +16,7 @@
   },
   "message": {
     "en": "On these devices, Windows lets an app take exclusive control, and gives that app priority over apps already using the device (exclusive mode). Microsoft says that while an app has exclusive control, audio from other apps on that device is silenced. The sound OBS plays or records through the device can stop. A device whose setting was never changed has no stored value, so Livecanary takes it to have the Windows default (allowed, with priority). Microsoft does not document where Windows stores this setting. Livecanary reads the place where Windows stored it when the setting was changed on test machines.",
-    "ja": "これらの機材では、Windowsが、アプリによる独り占め（排他モード）を許可し、そのアプリを先に使っているアプリより優先します。Microsoftの説明では、あるアプリが独り占めしている間、その機材でのほかのアプリの音は止まります。OBSがその機材で鳴らしている音や録っている音が、止まることがあります。一度も設定を変えていない機材には値が保存されていないので、Windowsの既定（許可して優先する）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
+    "ja": "これらの機材では、Windowsがアプリによる独り占め（排他モード）を許可し、そのアプリを先に使っているアプリより優先します。Microsoftの説明では、あるアプリが独り占めしている間、その機材でのほかのアプリの音は止まります。OBSがその機材で鳴らしている音や録っている音が、止まることがあります。一度も設定を変えていない機材には値が保存されていないので、Windowsの既定（許可して優先する）と見なしています。この設定をWindowsがどこに保存しているかは、Microsoftの説明にありません。Livecanaryは、試験用のPCで設定を切り替えたときにWindowsが保存した場所を読んでいます。"
   },
   "fix": [
     {
@@ -37,7 +37,7 @@
     },
     {
       "en": "If an app you use needs exclusive mode, clear only Give exclusive mode applications priority instead. Then a request for exclusive control fails while the device is in use.",
-      "ja": "独り占めが必要なアプリを使っているときは、代わりに「排他モードのアプリケーションを優先する」のチェックだけを外します。こうすると、機材が使われている間は、独り占めの求めが通らなくなります。"
+      "ja": "独り占めが必要なアプリを使っているときは、代わりに「排他モードのアプリケーションを優先する」のチェックだけを外します。こうすると、機材が使われている間は、独り占めしようとしても失敗するようになります。"
     },
     {
       "en": "Click OK in both windows.",
