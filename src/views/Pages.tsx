@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import type { View } from "../App";
 import { getTimeline, openSource, openTarget } from "../backend";
 import { clock, dayAndClock, t } from "../i18n";
-import type { Finding, Lang, Report, Settings, TimelineEvent } from "../types";
+import type { Finding, Lang, Report, Settings, TimelineEvent, UpdateView } from "../types";
+import { UpdateSettings } from "./Update";
 import { statusLabel } from "../i18n";
 import { Button, Chip, Glyph, Heading, Page, TextLink } from "../ui";
 
@@ -193,6 +194,8 @@ export function SettingsView({
   lang,
   settings,
   crashRecords,
+  update,
+  onLookNow,
   go,
   onChange,
   onBack,
@@ -200,6 +203,8 @@ export function SettingsView({
   lang: Lang;
   settings: Settings;
   crashRecords: number;
+  update: UpdateView | null;
+  onLookNow: () => void;
   go: (v: View) => void;
   onChange: (next: Settings) => void;
   onBack: () => void;
@@ -222,6 +227,17 @@ export function SettingsView({
         onChange={() => onChange({ ...settings, show_alerts_while_live: true })}
         label={t(lang, "alsoAlerts")}
         sub={t(lang, "alsoAlertsSub")}
+      />
+      <UpdateSettings
+        lang={lang}
+        view={update}
+        settings={settings}
+        onChange={onChange}
+        onLookNow={onLookNow}
+        onOpen={() => go({ name: "update" })}
+        choice={(checked, onToggle) => (
+          <Choice type="checkbox" name="updates" checked={checked} onChange={onToggle} label={t(lang, "checkUpdates")} sub={t(lang, "checkUpdatesSub")} />
+        )}
       />
       <Section>{t(lang, "general")}</Section>
       <Choice

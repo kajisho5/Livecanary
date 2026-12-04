@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
-import { getLoad, getReport, getSelf, getSettings, onReport, reportFonts, saveBaseline, setSettings } from "./backend";
+import { getLoad, getReport, getSelf, getSettings, getUpdate, lookNow, onReport, onUpdate, reportFonts, saveBaseline, setSettings } from "./backend";
 import { Checklist } from "./views/Checklist";
 import { ChangesView, DetailsView, FixView, SettingsView, TimelineView } from "./views/Pages";
 import { CrashView, SelfCheckView } from "./views/Own";
 import { LoadPage } from "./views/Load";
+import { showsNotice, UpdateNotice, UpdatePage } from "./views/Update";
 import { t } from "./i18n";
-import type { Finding, LoadView, Report, SelfReport, Settings } from "./types";
+import type { Finding, LoadView, Report, SelfReport, Settings, UpdateView } from "./types";
 import { Button } from "./ui";
 
 export type View =
@@ -16,6 +17,7 @@ export type View =
   | { name: "settings"; review?: boolean }
   | { name: "details" }
   | { name: "load" }
+  | { name: "update" }
   | { name: "crash" }
   | { name: "selfcheck" };
 
@@ -36,6 +38,7 @@ export function App() {
   const [settings, setSettingsState] = useState<Settings | null>(null);
   const [own, setOwn] = useState<SelfReport | null>(null);
   const [pcLoad, setPcLoad] = useState<LoadView | null>(null);
+  const [update, setUpdate] = useState<UpdateView | null>(null);
   const [view, setView] = useState<View>({ name: "checklist" });
   const [error, setError] = useState<string | null>(null);
 
@@ -62,9 +65,16 @@ export function App() {
     getLoad().then(setPcLoad, () => undefined);
   }, []);
 
+  // New versions. If this cannot be fetched, nothing about updates is shown.
+  const loadUpdate = useCallback(() => {
+    getUpdate().then(setUpdate, () => undefined);
+  }, []);
+
   useEffect(() => {
     load();
     loadLoad();
+    loadUpdate();
+    const stopUpdate = onUpdate(loadUpdate);
     // The self-check needs to know whether the built-in fonts arrived.
     void countFonts()
       .then(reportFonts)
@@ -73,9 +83,13 @@ export function App() {
       setReport(next);
       loadOwn();
       loadLoad();
+      loadUpdate();
     });
-    return () => void stop.then((off) => off());
-  }, [load, loadOwn, loadLoad]);
+    return () => {
+      void stop.then((off) => off());
+      void stopUpdate.then((off) => off());
+    };
+  }, [load, loadOwn, loadLoad, loadUpdate]);
 
   const lang = settings?.language ?? "en";
   useEffect(() => {
@@ -106,7 +120,11 @@ export function App() {
   const change = (next: Settings) =>
     setSettings(next)
       .then(setSettingsState)
+      .then(loadUpdate)
       .catch((e: unknown) => setError(String(e)));
+  const askNow = () => {
+    lookNow().then(setUpdate, loadUpdate);
+  };
 
   switch (view.name) {
     case "fix":
@@ -121,6 +139,8 @@ export function App() {
           lang={lang}
           settings={settings}
           crashRecords={own?.crash_records ?? 0}
+          update={update}
+          onLookNow={askNow}
           go={setView}
           onChange={(next) => void change({ ...next, language_chosen: true })}
           onBack={() => {
@@ -139,7 +159,23 @@ export function App() {
       return <DetailsView lang={lang} report={report} onBack={back} />;
     case "load":
       return <LoadPage lang={lang} view={pcLoad} onBack={back} />;
+    case "update":
+      return <UpdatePage lang={lang} view={update} onBack={back} />;
     default:
-      return <Checklist lang={lang} report={report} load={pcLoad} notices={own?.notices ?? []} go={setView} onSaveBaseline={keepBaseline} />;
+      return (
+        <Checklist
+          lang={lang}
+          report={report}
+          load={pcLoad}
+          notices={own?.notices ?? []}
+          update={
+            showsNotice(update) ? (
+              <UpdateNotice lang={lang} view={update} settings={settings} onChange={(next) => void change(next)} onOpen={() => setView({ name: "update" })} />
+            ) : undefined
+          }
+          go={setView}
+          onSaveBaseline={keepBaseline}
+        />
+      );
   }
 }

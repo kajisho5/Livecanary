@@ -4,14 +4,15 @@
 // Every version number, date, size and device name is made up.
 //
 // Screens: notice, live, first, update, updating, major, back, rolledback, crashed, damaged,
-// settings, crash, selfcheck.
+// settings, crash, selfcheck. Plan B (only say that a version is out): b-notice, b-first,
+// b-update, b-major, b-settings.
 
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import "../../index.css";
 import { clock, headline, rowName, t } from "../../i18n";
 import type { Lang, Report, RowStatus } from "../../types";
-import { Button, Footer, Heading, Hero, Page, Station, TextLink, TopBar } from "../../ui";
+import { Button, Chip, Footer, Heading, Hero, Page, Station, TextLink, TopBar } from "../../ui";
 import { report as previewReport } from "../preview";
 import { m, type MockWord } from "./words";
 
@@ -317,6 +318,79 @@ function SelfCheckScreen() {
   );
 }
 
+/** Plan B: the page behind "See update". Nothing is downloaded; the release page is opened. */
+function BUpdateScreen({ major }: { major?: boolean }) {
+  return (
+    <Page
+      back={t(lang, "back")}
+      onBack={nothing}
+      title={m(lang, major ? "bMajorTitle" : "bTitle")}
+      lead={m(lang, "bLead")}
+      footer={
+        <>
+          <span>{m(lang, "nothingSent")}</span>
+          <span>{m(lang, "bNeverDownloads")}</span>
+        </>
+      }
+    >
+      {major && <Plain>{m(lang, "bMajor")}</Plain>}
+      <Heading>{m(lang, "bHow")}</Heading>
+      <ol className="m-0 flex list-none flex-col gap-4 p-0">
+        {(["bStep1", "bStep2", "bStep3"] as const).map((step, i) => (
+          <li key={step} className="flex gap-3">
+            <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums shadow-[inset_0_0_0_1.5px_var(--color-ink)]">
+              {i + 1}
+            </span>
+            <span className="flex min-w-0 flex-col items-start gap-2 pt-0.5 text-[15px] leading-normal">
+              {m(lang, step)}
+              {step === "bStep1" && <Chip>{m(lang, "bFile").replace("0.8.0", major ? "1.0.0" : "0.8.0")}</Chip>}
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="flex grow flex-col gap-3 pt-1">
+        <div>
+          <Button onClick={nothing}>{m(lang, "openRelease")}</Button>
+        </div>
+        <Quiet>{m(lang, "bNotes")}</Quiet>
+      </div>
+    </Page>
+  );
+}
+
+function BSettingsScreen() {
+  return (
+    <Page back={t(lang, "back")} onBack={nothing} title={t(lang, "settings")} footer={<span>{t(lang, "readOnly")}</span>}>
+      <Heading>{t(lang, "whileLive")}</Heading>
+      <Check type="radio" checked label={t(lang, "trayOnly")} sub={t(lang, "trayOnlySub")} />
+      <Check type="radio" checked={false} label={t(lang, "alsoAlerts")} sub={t(lang, "alsoAlertsSub")} />
+      <Heading>{m(lang, "updates")}</Heading>
+      <Check checked label={m(lang, "checkUpdates")} sub={m(lang, "bCheckSub")} />
+      <Quiet>{m(lang, "bLastChecked")}</Quiet>
+      <div>
+        <Button variant="outline" onClick={nothing}>
+          {m(lang, "checkNow")}
+        </Button>
+      </div>
+      <Heading>{t(lang, "general")}</Heading>
+      <Check checked label={t(lang, "autostart")} sub={t(lang, "autostartSub")} />
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[15px] font-semibold">{t(lang, "language")}</span>
+        <select defaultValue={lang} className="min-h-11 rounded-full border-[1.5px] border-faint bg-well px-4 text-[15px] text-ink">
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+        </select>
+      </div>
+      <Heading>{m(lang, "trouble")}</Heading>
+      <div className="flex flex-col">
+        <TextLink onClick={nothing}>{m(lang, "crashLink")}</TextLink>
+        <TextLink onClick={nothing}>{m(lang, "selfLink")}</TextLink>
+      </div>
+      <p className="m-0 grow border-t border-edge pt-4 text-sm leading-normal text-mute">{t(lang, "thirdParty")}</p>
+    </Page>
+  );
+}
+
 function Mock() {
   switch (screen) {
     case "live":
@@ -353,6 +427,39 @@ function Mock() {
       return <MockChecklist own={{ title: "damagedTitle", text: "damagedText", action: "seeSelfCheck" }} />;
     case "settings":
       return <SettingsScreen />;
+    case "b-notice":
+      return (
+        <MockChecklist
+          notice={
+            <NoticeLine title={m(lang, "bAvailable")} sub={m(lang, "bYouHave")}>
+              <Button variant="outline" onClick={nothing}>
+                {m(lang, "seeUpdate")}
+              </Button>
+            </NoticeLine>
+          }
+        />
+      );
+    case "b-first":
+      return (
+        <MockChecklist
+          notice={
+            <NoticeLine title={m(lang, "firstTitle")} sub={m(lang, "bFirstSub")}>
+              <Button variant="outline" onClick={nothing}>
+                {m(lang, "firstOk")}
+              </Button>
+              <Button variant="outline" onClick={nothing}>
+                {m(lang, "firstOff")}
+              </Button>
+            </NoticeLine>
+          }
+        />
+      );
+    case "b-update":
+      return <BUpdateScreen />;
+    case "b-major":
+      return <BUpdateScreen major />;
+    case "b-settings":
+      return <BSettingsScreen />;
     case "crash":
       return <CrashScreen />;
     case "selfcheck":

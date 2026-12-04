@@ -142,6 +142,42 @@ const words = {
     ja: "止めています。設定の控えを使っている間は、設定を確かめてもらうまで通信しません。",
   },
   confirmSettings: { en: "Review settings", ja: "設定を確かめる" },
+  // Plan B (2026-12-04): Livecanary only says that a new version is out. It does not download or
+  // install anything, so it needs no signing key.
+  bAvailable: { en: "Version 0.8.0 is out", ja: "バージョン 0.8.0 があります" },
+  bYouHave: { en: "You have 0.7.0", ja: "いまは 0.7.0 です" },
+  bFirstSub: {
+    en: "Once a day it asks GitHub whether there is a newer version. Never while you are live or recording. It downloads no update. Nothing has been asked yet.",
+    ja: "1日1回、新しいバージョンがあるかをGitHubに問い合わせます。配信中と録画中は問い合わせません。更新のファイルは受け取りません。まだ一度も問い合わせていません。",
+  },
+  bTitle: { en: "Version 0.8.0 is out", ja: "バージョン 0.8.0 が出ています" },
+  bLead: { en: "You have 0.7.0. Released on 2026-12-10.", ja: "いまは 0.7.0 です。公開日は 2026-12-10 です。" },
+  bHow: { en: "How to install it", ja: "入れ方" },
+  bStep1: {
+    en: "Open the release page and download the installer for this PC:",
+    ja: "公開ページを開いて、このPC用のインストーラーを受け取ります。",
+  },
+  bStep2: { en: "Quit Livecanary from its tray icon.", ja: "トレイのアイコンから Livecanary を終了します。" },
+  bStep3: {
+    en: "Open the installer. Your settings, baseline and timeline stay as they are.",
+    ja: "インストーラーを開いて入れます。設定、基準、記録はそのまま残ります。",
+  },
+  bFile: { en: "Livecanary_0.8.0_x64-setup.exe", ja: "Livecanary_0.8.0_x64-setup.exe" },
+  bNotes: {
+    en: "What changed is in the release notes on that page (in English).",
+    ja: "変わることは、公開ページのリリースノートに書いてあります（英語）。",
+  },
+  bMajorTitle: { en: "Version 1.0.0 is out", ja: "バージョン 1.0.0 が出ています" },
+  bMajor: {
+    en: "This is a major version. It can change how things work. Read the release notes before you install it.",
+    ja: "メジャーバージョンです。動きが大きく変わることがあります。入れる前にリリースノートを読んでください。",
+  },
+  bNeverDownloads: { en: "Downloads no update", ja: "更新のファイルは受け取りません" },
+  bCheckSub: {
+    en: "Once a day, and never while you are live or recording. Livecanary asks GitHub only whether there is a newer version, and downloads no update. GitHub sees this PC's IP address, as it does for any web page. Nothing about this PC is sent.",
+    ja: "1日1回です。配信中と録画中は確認しません。GitHubに新しいバージョンがあるかを聞くだけで、更新のファイルは受け取りません。ふつうのWebページと同じく、このPCのIPアドレスがGitHubに伝わります。PCの情報は送りません。",
+  },
+  bLastChecked: { en: "You have 0.7.0. Last looked today at 11:02. Nothing newer.", ja: "いまは 0.7.0 です。最後の確認は今日の 11:02 で、新しいバージョンはありませんでした。" },
 } as const;
 
 export type MockWord = keyof typeof words;

@@ -4,7 +4,7 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { CrashList, LoadView, Report, SelfReport, Settings, TimelineEvent } from "./types";
+import type { CrashList, LoadView, Report, SelfReport, Settings, TimelineEvent, UpdateView } from "./types";
 
 type Preview = typeof import("./dev/preview");
 let preview: Promise<Preview> | null = null;
@@ -36,6 +36,16 @@ export const reportFonts = (loaded: number) => call<void>("report_fonts", { load
 export const getCrashes = () => call<CrashList>("get_crashes", {}, (p) => p.crashes());
 export const markCrashesSeen = () => call<void>("mark_crashes_seen", {}, () => undefined);
 export const exportRecords = () => call<string>("export_records", {}, (p) => p.exportRecords());
+
+export const getUpdate = () => call<UpdateView>("get_update", {}, (p) => p.update());
+export const lookNow = () => call<UpdateView>("look_now", {}, (p) => p.update());
+export const openRelease = (url: string) => call<void>("open_release", { url }, () => void window.open(url, "_blank", "noopener"));
+
+/** Called when an answer from GitHub about a new version has arrived. */
+export async function onUpdate(handler: () => void): Promise<() => void> {
+  if (!isTauri()) return () => undefined;
+  return listen("update", () => handler());
+}
 
 export async function onReport(handler: (report: Report) => void): Promise<() => void> {
   if (!isTauri()) return () => undefined;

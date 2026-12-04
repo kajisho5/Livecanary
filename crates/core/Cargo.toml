@@ -13,6 +13,7 @@ semver = "1.0.28"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 regex = "1"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls-no-default"] }
 
 # Microsoft's own bindings to the Windows API. Used only to read: power settings, the properties
 # of audio endpoints, and the network, CPU, GPU and memory totals. Same version as the one the app

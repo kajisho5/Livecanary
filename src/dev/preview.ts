@@ -2,9 +2,10 @@
 // development (`npm run dev`). It is not included in the app. Every device name is made up.
 // Choose a scene with ?scene=check|clear|alert|waiting|audio|crashed|damaged and a language
 // with ?lang=ja. The graphs of the PC take ?load=mac (no GPU, memory worked out) or
-// ?load=starting (nothing read yet).
+// ?load=starting (nothing read yet). New versions take ?update=first|newer|major|none|failed|off
+// (the default is "up to date").
 
-import type { CrashList, Finding, LoadPoint, LoadView, Part, Report, Row, SelfReport, Settings, TimelineEvent } from "../types";
+import type { CrashList, Finding, LoadPoint, LoadView, Outcome, Part, Report, Row, SelfReport, Settings, TimelineEvent, UpdateView } from "../types";
 
 const params = new URLSearchParams(window.location.search);
 const scene = params.get("scene") ?? "check";
@@ -171,7 +172,15 @@ const scenes: Record<string, Report> = {
   },
 };
 
-let current: Settings = { language: params.get("lang") === "ja" ? "ja" : "en", language_chosen: true, show_alerts_while_live: false, autostart: true };
+const updateScene = params.get("update");
+
+let current: Settings = {
+  language: params.get("lang") === "ja" ? "ja" : "en",
+  language_chosen: true,
+  show_alerts_while_live: false,
+  autostart: true,
+  updates: updateScene === "first" ? "not_asked" : updateScene === "off" ? "off" : "allowed",
+};
 
 export const report = (): Report => scenes[scene] ?? scenes.check;
 export const timeline = (): TimelineEvent[] => (scene === "waiting" ? [] : events);
@@ -286,5 +295,33 @@ export const load = (): LoadView => {
     points,
     missing: { network: null, cpu: null, gpu: mac ? "macOS has no documented way to read GPU use" : null, memory: null },
     memory_approximate: mac,
+  };
+};
+
+const madeUpRelease = (version: string) => ({
+  version,
+  published: "2026-12-10",
+  page: `https://github.com/kajisho5/Livecanary/releases/tag/v${version}`,
+  file: `Livecanary_${version}_x64-setup.exe`,
+});
+
+export const update = (): UpdateView => {
+  const outcomes: Record<string, Outcome> = {
+    newer: { kind: "newer", release: madeUpRelease("0.9.0"), major: false },
+    major: { kind: "newer", release: madeUpRelease("1.0.0"), major: true },
+    none: { kind: "none_published" },
+    failed: { kind: "failed", why: "could not reach GitHub: timed out" },
+  };
+  const asked = current.updates === "allowed" && updateScene !== "first";
+  const live = report().live || report().recording;
+  return {
+    consent: current.updates,
+    current: "0.8.0",
+    os: "windows",
+    looking: false,
+    last_at: asked ? "2026-12-11T11:02:00+09:00" : null,
+    outcome: asked ? (outcomes[updateScene ?? ""] ?? { kind: "up_to_date" }) : { kind: "not_yet" },
+    quiet: live,
+    wait: current.updates !== "allowed" ? "not_allowed" : live ? "on_air" : null,
   };
 };
