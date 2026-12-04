@@ -37,8 +37,8 @@ jobs:
           for page in site/dist/index.html site/dist/ja/index.html; do
             test -f "$page"
             if grep -q '<script' "$page"; then echo "::error::$page has a script"; exit 1; fi
-            if grep -Eo '(src|href)="https?://[^"]+"' "$page" | grep -v 'href="https://github.com/kajisho5/Livecanary' | grep -v 'href="https://kajisho5.github.io/Livecanary/'; then
-              echo "::error::$page loads or links something outside Livecanary's GitHub and page"; exit 1
+            if grep -Eo '(src|href)="https?://[^"]+"' "$page" | grep -v 'href="https://github.com/kajisho5/Livecanary' | grep -v 'href="https://kajisho5.github.io/Livecanary/' | grep -v 'href="https://support.apple.com/'; then
+              echo "::error::$page loads or links something outside Livecanary's GitHub, its page and Apple's help"; exit 1
             fi
           done
           grep -q '「OBS」と「OBS Studio」は、OBS Project のソフトの名前です。' site/dist/ja/index.html

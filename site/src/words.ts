@@ -20,30 +20,53 @@ export const w = {
   macSub: { en: "macOS (Apple silicon)", ja: "macOS（Appleシリコン）" },
   // new
   early: {
-    en: "Version 0.8.0, an early build. Not yet tried on a real streaming PC. The apps are not signed.",
-    ja: "バージョン 0.8.0、試作の段階です。実際の配信PCではまだ試していません。アプリに署名がありません。",
+    en: "Free and open source (MIT License). Version 0.8.0 is an early build: not yet tried on a real streaming PC, and the apps are not signed.",
+    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.8.0 は試作の段階です。実際の配信PCではまだ試しておらず、アプリに署名もありません。",
   },
+  whenTitle: { en: "For moments like these", ja: "こんなときのために" },
+  when: [
+    {
+      en: ["A capture device, camera or audio interface drops out", "With USB power saving on, Windows may stop a USB device while it is idle, which can disconnect it. Livecanary tells you when it is on and shows how to turn it off."],
+      ja: ["キャプチャー機器、カメラ、オーディオ機器の接続が切れる", "USBの省電力が有効だと、使っていない間にWindowsがUSB機器を止めることがあり、接続が切れる原因になります。有効なときに知らせ、オフにする手順を見せます。"],
+    },
+    {
+      en: ["Your PC audio gets quiet on stream during a call", "Windows can turn other sounds down while it detects a call, including the PC audio OBS captures. Livecanary tells you when it is set to turn sounds down or off."],
+      ja: ["通話を始めると、配信に乗るPCの音が小さくなる", "Windowsは通話などを検知すると、ほかの音を小さくするか消します。OBSが取り込むPCの音も、小さくなったり消えたりすることがあります。小さくする、または消す設定になっていれば知らせます。"],
+    },
+    {
+      en: ["Another app takes over the sound device OBS uses", "When a device lets apps take it for themselves (exclusive mode), OBS's sound on it can stop. Livecanary names the devices that allow it."],
+      ja: ["ほかのアプリを開くと、OBSの音が止まる", "機材をアプリが独り占めできる設定（排他モード）だと、OBSがその機材で鳴らしている音や録っている音が止まることがあります。当てはまる機材の名前を出します。"],
+    },
+    {
+      en: ["A recording will not open after a crash", "If OBS or the PC stops while recording, a plain MP4 can become unreadable. Livecanary tells you when OBS records to plain MP4."],
+      ja: ["PCが止まったあと、録画のファイルが開けない", "録画の途中でOBSやPCが止まると、ふつうのMP4は開けなくなることがあります。録画がふつうのMP4で保存される設定なら知らせます。"],
+    },
+    {
+      en: ["It worked at yesterday's rehearsal", "Save the state after a rehearsal. Before the show, Livecanary shows what changed since: devices, how they are connected, the OS, the OBS version and more."],
+      ja: ["昨日のリハーサルでは大丈夫だった", "リハーサルのあとに今の状態を保存しておくと、本番の前に、そこから変わった点を出します。機材とそのつなぎ方、OSの更新、OBSのバージョンなどです。"],
+    },
+  ] as Record<Lang, [string, string]>[],
   checksTitle: { en: "Five checks, read from the top", ja: "上から順に読む、5行の点検表" },
   checks: [
     {
-      en: ["Devices and drivers", "Known problems with your OBS version and devices. There are no rules for this yet, so for now it always says that no rule applies."],
-      ja: ["機材とドライバー", "OBSのバージョンと機材の組み合わせにある、既知の問題。相性のルールがまだ無いため、いまは「当てはまるルールがまだありません」と出します。"],
+      en: ["Devices and drivers", "Known problems with your OBS version and your devices. There are no rules for this yet, so for now it says that no rule applies."],
+      ja: ["機材とドライバー", "使っているOBSのバージョンと機材の組み合わせで、知られている問題。この組み合わせのルールはまだ無いため、いまは「当てはまるルールがまだありません」と出します。"],
     },
     {
-      en: ["Settings", "PC and OBS settings that do not suit a live show: USB power saving, audio enhancements, exclusive mode, the recording format."],
-      ja: ["設定", "本番に向かないPCやOBSの設定。USBの省電力、オーディオ拡張機能、排他モード、録画の形式を見ます。"],
+      en: ["Settings", "PC and OBS settings that do not suit a live show: USB power saving, Windows sound settings, the recording format."],
+      ja: ["設定", "本番に向かないPCやOBSの設定。USBの省電力、Windowsの音の設定、録画の形式を見ます。"],
     },
     {
-      en: ["Warning signs", "What is slowly getting worse. For now, audio falling behind in the OBS log, with graphs of your PC's numbers."],
-      ja: ["予兆", "じわじわ悪くなっているもの。いまはOBSのログから読む音声の遅れです。PCの数字のグラフも出します。"],
+      en: ["Warning signs", "What is slowly getting worse. For now, audio falling behind, read from the OBS log. It also draws graphs of your network traffic and CPU, GPU and memory use."],
+      ja: ["予兆", "じわじわ悪くなっているもの。いまはOBSの記録（ログ）から読む音声の遅れです。PCの通信の量と、CPU、GPU、メモリの使用率のグラフも出します。"],
     },
     {
       en: ["Today's incidents", "A device disappeared, or OBS stopped while live, with a clue to which went first."],
       ja: ["今日の異常", "機材が見えなくなった、配信中にOBSが止まった。どちらが先に崩れたかの手がかりも出します。"],
     },
     {
-      en: ["Changes since last time", "What changed since the baseline you saved, such as the rehearsal the day before."],
-      ja: ["前回との違い", "保存した基準（前日のリハーサルなど）から変わった点。"],
+      en: ["Changes since last time", "What changed since the state you saved, for example after the rehearsal the day before."],
+      ja: ["前回との違い", "保存しておいた状態（前日のリハーサルのあとなど）から変わった点。"],
     },
   ] as Record<Lang, [string, string]>[],
   // new
@@ -64,15 +87,22 @@ export const w = {
       en: ["Send anything about your PC", "Once a day, after you allow it, it asks GitHub whether a newer version is out. Never while you are live or recording."],
       ja: ["PCの情報を送りません", "通信は、許可したあとに1日1回、新しいバージョンがあるかをGitHubに聞くことだけです。配信中と録画中は聞きません。"],
     },
-    { en: ["Read your stream key", "It never opens the OBS file that holds it (service.json)."], ja: ["配信キーを読みません", "配信キーが入っているOBSのファイル（service.json）は開きません。"] },
-    { en: ["Open your devices", "It reads names and driver details only, so it never fights OBS for a device."], ja: ["機材を開きません", "読むのは名前とドライバーの情報だけです。OBSと機材を取り合いません。"] },
+    { en: ["Read your stream key", "It never opens the OBS file that holds it."], ja: ["配信キーを読みません", "配信キーが入っているOBSのファイルは開きません。"] },
+    { en: ["Open your devices", "It reads only what the system knows about them: names, drivers and saved settings. It opens no video or sound, so it never fights OBS for a device."], ja: ["機材を開きません", "読むのは、OSが持っている機材の名前、ドライバー、保存された設定だけです。映像も音も開かないので、OBSと機材を取り合いません。"] },
     { en: ["Show anything while you are live", "Only the tray icon changes, unless you choose to see problems."], ja: ["配信中は画面に何も出しません", "トレイのアイコンだけが変わります。設定で選んだときだけ、異常を出します。"] },
+  ] as Record<Lang, [string, string]>[],
+  useTitle: { en: "How to use it", ja: "使い方" },
+  use: [
+    { en: ["Install it and start it once", "It stays in the tray and starts with your PC (you can turn that off)."], ja: ["入れて、一度起動する", "トレイに常駐し、PCの起動と一緒に始まります（オフにできます）。"] },
+    { en: ["Before the show, click the tray icon", "Read the checklist from the top. Amber is something to look at, red is a problem now."], ja: ["本番の前に、トレイのアイコンを押す", "点検表を上から見ます。アンバーは確認してほしい点、赤は今起きている問題です。"] },
+    { en: ["After a rehearsal, save the state", "Press “Save this as the baseline”. Next time, it shows what changed since."], ja: ["リハーサルのあとに、状態を保存する", "「今の状態を基準として保存」を押します。次からは、そこから変わった点を出します。"] },
   ] as Record<Lang, [string, string]>[],
   installTitle: { en: "Install", ja: "入れ方" },
   install: {
-    en: "New versions come out as pre-releases first and become the latest 3 days later. Windows shows a SmartScreen warning because the installer is not signed. The Mac app is not notarized by Apple.",
-    ja: "新しいバージョンはまず「プレリリース」として出し、3日後に「最新」にします。インストーラーに署名が無いので、WindowsはSmartScreenの警告を出します。Mac用はAppleの公証を受けていません。",
+    en: "The download opens the release page. Take the newest version at the top: the .exe for Windows, the .dmg for Mac. The installer is not signed, so Windows shows a warning (SmartScreen) before it runs. The Mac app has not been checked by Apple (notarization), so it does not open as it is; Apple explains how to open it.",
+    ja: "ダウンロードのボタンはリリースのページを開きます。いちばん上の新しいバージョンから、Windowsは .exe、Macは .dmg を落とします。インストーラーに署名が無いので、Windowsは実行の前に警告（SmartScreen）を出します。Mac用はAppleの確認（公証）を受けていないので、そのままでは開けません。開き方はAppleが案内しています。",
   },
+  appleHelp: { en: "Apple: open a Mac app from an unknown developer", ja: "Apple：開発元が不明なMacアプリを開く" },
   noIntel: { en: "There is no build for Intel Macs or Linux.", ja: "IntelのMac用とLinux用はありません。" },
   source: { en: "Source code on GitHub", ja: "GitHubのソースコード" },
   notObs: {
