@@ -110,6 +110,10 @@ pub enum Found {
     Latest { release: Release },
     /// GitHub has no release that is neither a draft nor a pre-release yet.
     NonePublished,
+    /// GitHub answered, but said that this network has asked too often. GitHub allows 60
+    /// questions an hour per IP address without logging in, and PCs that share one address
+    /// share the limit (https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api).
+    Limited { why: String },
     /// The question did not get an answer that could be read.
     Failed { why: String },
 }
@@ -150,7 +154,7 @@ pub fn outcome(last: Option<&Looked>, current: &Version) -> Outcome {
     let Some(last) = last else { return Outcome::NotYet };
     match &last.found {
         Found::NonePublished => Outcome::NonePublished,
-        Found::Failed { why } => Outcome::Failed { why: why.clone() },
+        Found::Failed { why } | Found::Limited { why } => Outcome::Failed { why: why.clone() },
         Found::Latest { release } => match Version::parse(&release.version) {
             Err(e) => Outcome::Failed { why: format!("the kept version {:?} could not be read: {e}", release.version) },
             Ok(latest) => match offer(current, &latest) {
@@ -168,10 +172,23 @@ pub fn ask(os: Os) -> Found {
     // The system's own TLS (SChannel on Windows, Security on macOS) and its certificates, as
     // a browser on this PC would use.
     let tls = ureq::tls::TlsConfig::builder().provider(ureq::tls::TlsProvider::NativeTls).root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(TIMEOUT)).user_agent(USER_AGENT).tls_config(tls).build().into();
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .user_agent(USER_AGENT)
+        .tls_config(tls)
+        // Every answer is read here, also an error, so that GitHub's limit can be told apart.
+        .http_status_as_error(false)
+        .build()
+        .into();
     let answer = agent.get(LATEST_URL).header("Accept", "application/vnd.github+json").header("X-GitHub-Api-Version", "2022-11-28").call();
-    match answer {
-        Ok(mut response) => match response.body_mut().with_config().limit(1024 * 1024).read_to_string() {
+    let mut response = match answer {
+        Ok(response) => response,
+        Err(e) => return Found::Failed { why: format!("could not reach GitHub: {e}") },
+    };
+    let code = response.status().as_u16();
+    let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    match code {
+        200 => match response.body_mut().with_config().limit(1024 * 1024).read_to_string() {
             Ok(body) => match parse_latest(&body, os) {
                 Ok(release) => Found::Latest { release },
                 Err(why) => Found::Failed { why },
@@ -179,9 +196,11 @@ pub fn ask(os: Os) -> Found {
             Err(e) => Found::Failed { why: format!("GitHub's answer could not be read: {e}") },
         },
         // GitHub answers 404 while every release is a draft or a pre-release.
-        Err(ureq::Error::StatusCode(404)) => Found::NonePublished,
-        Err(ureq::Error::StatusCode(code @ (403 | 429))) => Found::Failed { why: format!("GitHub asked to wait (HTTP {code}); asking again tomorrow") },
-        Err(ureq::Error::StatusCode(code)) => Found::Failed { why: format!("GitHub answered HTTP {code}") },
-        Err(e) => Found::Failed { why: format!("could not reach GitHub: {e}") },
+        404 => Found::NonePublished,
+        // GitHub's limit: 403 or 429 with no questions remaining, or with a time to wait.
+        403 | 429 if header("x-ratelimit-remaining").as_deref() == Some("0") || header("retry-after").is_some() => {
+            Found::Limited { why: format!("GitHub's limit of questions for this network was reached (HTTP {code}); asking again tomorrow") }
+        }
+        _ => Found::Failed { why: format!("GitHub answered HTTP {code}") },
     }
 }

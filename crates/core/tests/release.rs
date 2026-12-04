@@ -61,6 +61,9 @@ fn what_the_window_is_told_depends_on_the_version_running_now() {
     assert_eq!(outcome(Some(&looked(latest("0.8.0"))), &v("0.8.0")), Outcome::UpToDate);
     assert!(matches!(outcome(Some(&looked(latest("1.0.0"))), &v("0.8.0")), Outcome::Newer { major: true, .. }));
     assert_eq!(outcome(Some(&looked(Found::NonePublished)), &v("0.8.0")), Outcome::NonePublished);
+    // GitHub's limit is shown as a failed question with its reason, never as nothing newer.
+    let limited = Found::Limited { why: "GitHub's limit of questions for this network was reached (HTTP 403)".into() };
+    assert!(matches!(outcome(Some(&looked(limited)), &v("0.8.0")), Outcome::Failed { .. }));
     assert_eq!(outcome(Some(&looked(Found::Failed { why: "could not reach GitHub".into() })), &v("0.8.0")), Outcome::Failed { why: "could not reach GitHub".into() });
 }
 

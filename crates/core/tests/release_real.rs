@@ -20,6 +20,10 @@ fn github_answers_the_question_about_the_latest_release() {
         }
         // While every release is still a pre-release, GitHub answers 404.
         Found::NonePublished => {}
+        // GitHub's machines share IP addresses, so the limit of 60 questions an hour can be used
+        // up by others. GitHub still answered over the system's TLS, which is what this checks;
+        // the answer itself could not be read this time.
+        Found::Limited { why } => println!("::warning title=GitHub's limit::the release answer was not read this time: {why}"),
         Found::Failed { why } => panic!("the question failed: {why}"),
     }
 }
