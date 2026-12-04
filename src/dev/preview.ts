@@ -7,7 +7,8 @@
 
 import type { CrashList, Finding, LoadPoint, LoadView, Outcome, Part, Report, Row, SelfReport, Settings, TimelineEvent, UpdateView } from "../types";
 
-const params = new URLSearchParams(window.location.search);
+// The landing page draws these scenes while it is built, where there is no window.
+const params = new URLSearchParams(typeof window === "undefined" ? "" : window.location.search);
 const scene = params.get("scene") ?? "check";
 
 const usb: Finding = {
@@ -137,7 +138,7 @@ const base: Report = {
 
 const withRow = (r: Report, next: Row): Report => ({ ...r, rows: r.rows.map((x) => (x.id === next.id ? next : x)) });
 
-const scenes: Record<string, Report> = {
+export const scenes: Record<string, Report> = {
   clear: base,
   check: {
     ...withRow(

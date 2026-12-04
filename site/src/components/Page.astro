@@ -1,0 +1,42 @@
+---
+// The page around the landing page: the head, and nothing else. No script, no tracking, nothing
+// fetched from another site.
+import "../styles.css";
+import type { Lang } from "../../../src/types";
+import { w } from "../words";
+import { Landing } from "./Landing";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/?$/, "/");
+const en = new URL(base, Astro.site).href;
+const ja = new URL(`${base}ja/`, Astro.site).href;
+const here = lang === "ja" ? ja : en;
+const title = `Livecanary: ${w.title[lang]}`;
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={w.lead[lang]} />
+    <link rel="canonical" href={here} />
+    <link rel="alternate" hreflang="en" href={en} />
+    <link rel="alternate" hreflang="ja" href={ja} />
+    <link rel="alternate" hreflang="x-default" href={en} />
+    <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
+    <link rel="icon" href={`${base}favicon-32.png`} sizes="32x32" type="image/png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={w.lead[lang]} />
+    <meta property="og:url" content={here} />
+    <meta name="theme-color" content="#1E2127" />
+  </head>
+  <body>
+    <Landing lang={lang} otherHref={lang === "ja" ? base : `${base}ja/`} />
+  </body>
+</html>

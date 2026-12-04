@@ -1,0 +1,61 @@
+# The landing page (site/). Built on every pull request that touches it, and published to GitHub
+# Pages from main. The way to publish is Astro's own guide:
+# https://docs.astro.build/en/guides/deploy/github/
+name: site
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "src/**", ".github/workflows/site.yml"]
+  pull_request:
+    paths: ["site/**", "src/**", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the landing page
+    runs-on: ubuntu-latest
+    env:
+      # Astro would otherwise send anonymous usage data from the build.
+      ASTRO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install, build, and upload the page
+        uses: withastro/action@v6
+        with:
+          path: site
+      - name: Check that the page loads no script and nothing from another site
+        run: |
+          set -euo pipefail
+          for page in site/dist/index.html site/dist/ja/index.html; do
+            test -f "$page"
+            if grep -q '<script' "$page"; then echo "::error::$page has a script"; exit 1; fi
+            if grep -Eo '(src|href)="https?://[^"]+"' "$page" | grep -v 'href="https://github.com/kajisho5/Livecanary' | grep -v 'href="https://kajisho5.github.io/Livecanary/' | grep -v 'href="https://support.apple.com/'; then
+              echo "::error::$page loads or links something outside Livecanary's GitHub, its page and Apple's help"; exit 1
+            fi
+          done
+          grep -q '「OBS」と「OBS Studio」は、OBS Project のソフトの名前です。' site/dist/ja/index.html
+          grep -q 'not made, endorsed or affiliated with the OBS Project' site/dist/index.html
+
+  deploy:
+    name: Publish to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
