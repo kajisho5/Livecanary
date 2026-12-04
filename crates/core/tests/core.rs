@@ -1312,8 +1312,11 @@ fn a_full_look_does_not_keep_system_facts_it_no_longer_finds() {
     previous.confirm("network.default_route_wifi", true, "test");
     previous.confirm("os.unclean_restart_times", json!(["2026-12-01 03:00"]), "test");
     let (sheet, _) = probe::take_with(noon(), probe::Depth::Full, Some(&previous));
-    assert!(!sheet.facts.contains_key("os.unclean_restart_times"));
-    assert!(!sheet.facts.contains_key("network.default_route_wifi"));
+    // On a real Windows machine the full look reads these again and may set them itself; what it
+    // sets is its own reading, never the fact from before.
+    for key in ["os.unclean_restart_times", "network.default_route_wifi"] {
+        assert!(sheet.facts.get(key).is_none_or(|f| f.how != "test"), "{key} was carried over");
+    }
 }
 
 #[test]
