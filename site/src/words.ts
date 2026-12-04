@@ -20,8 +20,8 @@ export const w = {
   macSub: { en: "macOS (Apple silicon and Intel)", ja: "macOS（AppleシリコンとIntel）" },
   // new
   early: {
-    en: "Free and open source (MIT License). Version 0.9.0 is an early build: not yet tried on a real streaming PC, and the Windows installer is not signed.",
-    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.9.0 は試作の段階です。実際の配信PCではまだ試しておらず、Windows用のインストーラーには署名がありません。",
+    en: "Free and open source (MIT License). Version 0.10.0 is an early build: not yet tried on a real streaming PC, and the Windows installer is not signed.",
+    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.10.0 は試作の段階です。実際の配信PCではまだ試しておらず、Windows用のインストーラーには署名がありません。",
   },
   whenTitle: { en: "For moments like these", ja: "こんなときのために" },
   when: [
@@ -49,16 +49,16 @@ export const w = {
   checksTitle: { en: "Five checks, read from the top", ja: "上から順に読む、5行の点検表" },
   checks: [
     {
-      en: ["Devices and drivers", "Known problems with your OBS version and your devices. There are no rules for this yet, so for now it says that no rule applies."],
-      ja: ["機材とドライバー", "使っているOBSのバージョンと機材の組み合わせで、知られている問題。この組み合わせのルールはまだ無いため、いまは「当てはまるルールがまだありません」と出します。"],
+      en: ["Devices and drivers", "The devices named in the OBS log, with their driver versions. There are no rules for known problems with devices yet, and it says so."],
+      ja: ["機材とドライバー", "OBSのログに名前がある機材と、そのドライバーのバージョン。機材の既知の問題のルールはまだ無く、そのことも出します。"],
     },
     {
-      en: ["Settings", "PC and OBS settings that do not suit a live show: USB power saving, Windows sound settings, the recording format."],
-      ja: ["設定", "本番に向かないPCやOBSの設定。USBの省電力、Windowsの音の設定、録画の形式を見ます。"],
+      en: ["Settings", "PC and OBS settings that do not suit a live show: USB power saving, Windows sound settings, Wi-Fi, a restart Windows is waiting for, the recording format."],
+      ja: ["設定", "本番に向かないPCやOBSの設定。USBの省電力、Windowsの音の設定、Wi-Fi、Windowsが待っている再起動、録画の形式を見ます。"],
     },
     {
-      en: ["Warning signs", "What is slowly getting worse. For now, audio falling behind, read from the OBS log. It also draws graphs of your network traffic and CPU, GPU and memory use."],
-      ja: ["予兆", "じわじわ悪くなっているもの。いまはOBSの記録（ログ）から読む音声の遅れです。PCの通信の量と、CPU、GPU、メモリの使用率のグラフも出します。"],
+      en: ["Warning signs", "What went wrong recently and may again: audio falling behind and frames dropped in the last stream, read from the OBS log, and on Windows, a restart without a clean shutdown. It also draws graphs of your network traffic and CPU, GPU and memory use."],
+      ja: ["予兆", "最近起きて、また起きるかもしれないこと。OBSの記録（ログ）から読む音声の遅れと前回の配信で落ちたフレーム、Windowsのきれいに終了しなかった再起動です。PCの通信の量と、CPU、GPU、メモリの使用率のグラフも出します。"],
     },
     {
       en: ["Today's incidents", "A device disappeared, or OBS stopped while live, with a clue to which went first."],

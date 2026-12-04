@@ -19,6 +19,8 @@ pub enum Level {
 pub enum Pillar {
     Compat,
     Settings,
+    /// Shown in the "Early signs" row: something that went wrong recently and may again.
+    Signs,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -92,6 +94,10 @@ const BUNDLED: &[&str] = &[
     include_str!("../../../rules/win-communications-ducking.json"),
     include_str!("../../../rules/obs-recording-mp4.json"),
     include_str!("../../../rules/obs-not-admin.json"),
+    include_str!("../../../rules/obs-stream-dropped-frames.json"),
+    include_str!("../../../rules/win-wifi-default-route.json"),
+    include_str!("../../../rules/win-update-restart-pending.json"),
+    include_str!("../../../rules/win-unclean-restart.json"),
 ];
 
 pub fn bundled() -> Vec<Rule> {

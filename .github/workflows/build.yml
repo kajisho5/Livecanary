@@ -47,7 +47,7 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            require: --require os.version --require power.usb_selective_suspend_ac --require power.usb_selective_suspend_hidden --require-devices --require-audio-list
+            require: --require os.version --require power.usb_selective_suspend_ac --require power.usb_selective_suspend_hidden --require-devices --require-audio-list --require os.update_restart_pending --require os.unclean_restarts_7d
           - name: macOS
             os: macos-latest
             require: --require os.version --require power.sleep --require-devices

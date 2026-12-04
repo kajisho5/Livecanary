@@ -39,12 +39,21 @@ pub fn probe_obs_files(sheet: &mut FactSheet, dir: &Path, obs_running: bool) -> 
             sheet.confirm("obs.streaming", obs_running && log.streaming, "stream start and stop lines in the OBS log");
             sheet.confirm("obs.recording", obs_running && log.recording, "recording start and stop lines in the OBS log");
             sheet.confirm("obs.audio_lag_restarts", log.audio_lag_restarts, how_log);
+            // OBS writes the dropped frames line when a stream output stops, and only if it dropped
+            // some. A log in which no stream ended has none to report.
+            let how = "the lines OBS writes when a stream output stops, in the OBS log";
+            sheet.confirm("obs.stream_ended", log.last_stream_stop.is_some(), how);
+            let dropped = log.last_stream_stop.as_ref().map_or(0, |stop| stop.dropped_frames);
+            sheet.confirm("obs.stream_dropped_frames", dropped > 0, how);
+            if let Some(stop) = log.last_stream_stop.as_ref().filter(|stop| stop.dropped_frames > 0) {
+                sheet.confirm("obs.stream_dropped_frames_text", Value::from(vec![format!("{} ({}%)", stop.dropped_frames, stop.dropped_percent)]), how);
+            }
             if let Some(ms) = log.max_audio_buffering_ms {
                 sheet.confirm("obs.audio_buffering_max_ms", ms, how_log);
             }
         }
         None => {
-            for key in ["obs.version", "obs.streaming", "obs.plugins"] {
+            for key in ["obs.version", "obs.streaming", "obs.plugins", "obs.stream_dropped_frames"] {
                 sheet.unknown(key, "no OBS log file was found");
             }
         }

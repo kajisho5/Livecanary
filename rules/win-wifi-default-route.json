@@ -1,0 +1,22 @@
+{
+  "id": "win-wifi-default-route",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [{ "fact": "network.default_route_wifi", "op": "eq", "value": true }],
+  "level": "warn",
+  "title": {
+    "en": "This PC reaches the internet over Wi-Fi",
+    "ja": "このPCは、Wi-Fiでインターネットにつないでいます"
+  },
+  "message": {
+    "en": "OBS's help says that Wi-Fi may be unstable for streaming, and recommends a wired connection. Livecanary looks at the default route that Windows prefers (the lowest sum of the route metric and the interface metric) and at the kind of adapter it goes through. OBS says its help pages are still a work in progress.",
+    "ja": "OBSのヘルプには、Wi-Fiは配信には不安定なことがあり、有線でつなぐことをすすめると書いてあります。Livecanaryは、Windowsが優先する既定のルート（ルートのメトリックとインターフェイスのメトリックの合計がいちばん小さいもの）と、そのルートが通るアダプターの種類を見ています。OBSのヘルプはまだ作っている途中だと、OBS自身が書いています。"
+  },
+  "names": "network.default_route_adapter",
+  "sources": [
+    "https://obsproject.com/kb/stream-connection-troubleshooting",
+    "https://learn.microsoft.com/windows-server/networking/technologies/network-subsystem/net-sub-interface-metric",
+    "https://learn.microsoft.com/windows/win32/fwp/wmi/netadaptercimprov/msft-netadapter"
+  ],
+  "checked": "2026-12-04"
+}

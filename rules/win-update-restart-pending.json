@@ -1,0 +1,25 @@
+{
+  "id": "win-update-restart-pending",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [{ "fact": "os.update_restart_pending", "op": "eq", "value": true }],
+  "level": "warn",
+  "title": {
+    "en": "Windows is waiting for a restart to finish updates",
+    "ja": "更新を終えるための再起動を、Windowsが待っています"
+  },
+  "message": {
+    "en": "Windows Update says that a restart is required to complete the installation or uninstallation of one or more updates. Microsoft says that after Windows installs an update, it attempts to restart automatically outside of active hours, unless the PC's configuration blocks it.",
+    "ja": "Windows Updateは更新のインストールかアンインストールを終えるために再起動が必要だと答えています。Microsoftによると、Windowsは更新を入れたあと、アクティブ時間の外で自動的に再起動しようとします（PCの設定で止めていなければ）。"
+  },
+  "fix": [
+    { "en": "Before you go live, restart the PC from the Start menu.", "ja": "本番の前に、スタートメニューからPCを再起動します。" },
+    { "en": "After the restart, open Livecanary again and check that this is gone.", "ja": "再起動のあと、Livecanaryを開いて、この表示が消えたことを確かめます。" }
+  ],
+  "open": "windows-update-settings",
+  "sources": [
+    "https://learn.microsoft.com/windows/win32/api/wuapi/nf-wuapi-isysteminformation-get_rebootrequired",
+    "https://learn.microsoft.com/windows/deployment/update/waas-restart"
+  ],
+  "checked": "2026-12-04"
+}

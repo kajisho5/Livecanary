@@ -124,7 +124,7 @@ const base: Report = {
   live: false,
   recording: false,
   rows: [
-    row("compat", "no_data", "No rule covers your devices yet (2 in use by OBS)", "お使いの機材に当てはまるルールがまだありません（OBSで使用中 2 台）"),
+    row("compat", "no_data", "No rule covers these devices yet", "この機材に当てはまるルールはまだありません"),
     row("settings", "clear", "Nothing found by the 3 rules that apply here", "このPCに当てはまるルール 3 件では、何も見つかりませんでした"),
     row("signs", "clear", "No audio lag in the OBS log. Other signs are not watched in this version.", "OBSのログに音声の遅れはありません。ほかの予兆はこのバージョンではまだ見ていません。"),
     row("incidents", "clear", "Nothing has dropped out", "切断や停止はありません"),
