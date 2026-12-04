@@ -232,6 +232,7 @@ jobs:
           # The update page tells the user that settings, baseline and timeline stay when the new
           # version is installed over the old one. This checks it with the real installers.
           exec > >(tee step.log) 2>&1
+          set -x
           old=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
           echo "installing $old first"
           mkdir -p old
@@ -247,10 +248,15 @@ jobs:
             gh release download "$old" --repo "$GITHUB_REPOSITORY" --pattern '*_aarch64.dmg' --dir old
             installed="/Applications/Livecanary.app"
             put_app() {
-              mount=$(hdiutil attach -nobrowse -readonly "$1" | awk -F'\t' '/\/Volumes\// {print $NF}')
+              # Opens the .dmg at a fixed place, and replaces the app in Applications with the
+              # one inside, as a user would by dragging it.
+              mount="$PWD/dmg-mount"
+              mkdir -p "$mount"
+              hdiutil attach -nobrowse -readonly -mountpoint "$mount" "$1"
+              ls "$mount"
               rm -rf "$installed"
               cp -R "$mount/Livecanary.app" "$installed"
-              hdiutil detach "$mount" -quiet
+              hdiutil detach "$mount"
             }
             put_app old/*.dmg
             test -d "$installed" || { echo "the old version was not put in Applications"; exit 1; }
