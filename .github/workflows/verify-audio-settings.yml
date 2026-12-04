@@ -21,8 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        driver: [scream, vbcable]
+        # Scream did not finish installing within 10 minutes on either image (2026-12-04).
+        driver: [vbcable]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - name: Start the audio service and add a virtual audio device

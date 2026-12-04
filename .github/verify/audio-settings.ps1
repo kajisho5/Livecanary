@@ -1,39 +1,131 @@
 # Verification only. Never shipped, never run by Livecanary.
 #
 # Runs on a throwaway GitHub Actions Windows machine. It changes Windows sound settings through
-# the Sound control panel (mmsys.cpl), driven by UI Automation, and prints what Windows stored
-# in the registry before and after each change. Livecanary itself never changes a setting.
-# STATUS 2026-12-04: work in progress, paused. Nothing here has confirmed a setting yet.
-# - A virtual device (VB-CABLE) shows up and the Sound control panel opens with its devices listed.
-# - UI Automation from Windows PowerShell sees every control of the dialog as a bare 'Pane', with or
-#   without UIAutomationClientsideProviders loaded, so no check box has been clicked and no stored
-#   value has been seen to change.
-# - The Scream driver install (devcon) did not finish within 10 minutes on either Windows image.
-# Next step when resumed: drive the dialog another way (for example pywinauto with the win32
-# backend, or plain window messages), then compare the stored values before and after.
+# the Sound control panel (mmsys.cpl) and prints what Windows stored in the registry before and
+# after each change. Livecanary itself never changes a setting.
 #
+# How the dialog is driven: with plain window messages (Win32), not UI Automation. Earlier runs
+# showed that UI Automation from Windows PowerShell sees every control of this dialog as a bare
+# 'Pane', so check boxes and list items could not be used through it. The names were right, so
+# the controls are found by class and text, and are clicked and read with button, list view and
+# property sheet messages.
+#
+# STATUS 2026-12-04: earlier attempts with UI Automation confirmed nothing. The Scream driver did
+# not install within 10 minutes; VB-CABLE did. This version uses window messages.
 param([string]$Out = "verify-out")
 
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
-# UIAutomationClientsideProviders is what turns plain Win32 controls into buttons, lists and check
-# boxes for UI Automation. Without it every control shows up as a bare 'Pane'.
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders, System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type @"
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
-public static class VerifyNative {
+using System.Text;
+
+public static class Win {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, EnumProc f, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, StringBuilder l);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetDlgCtrlID(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  [DllImport("kernel32.dll")] static extern IntPtr VirtualAllocEx(IntPtr p, IntPtr a, UIntPtr size, uint type, uint protect);
+  [DllImport("kernel32.dll")] static extern bool VirtualFreeEx(IntPtr p, IntPtr a, UIntPtr size, uint type);
+  [DllImport("kernel32.dll")] static extern bool WriteProcessMemory(IntPtr p, IntPtr a, byte[] b, UIntPtr n, out UIntPtr done);
+  [DllImport("kernel32.dll")] static extern bool ReadProcessMemory(IntPtr p, IntPtr a, byte[] b, UIntPtr n, out UIntPtr done);
+
+  public static IntPtr[] Top() {
+    var list = new List<IntPtr>();
+    EnumWindows((h, l) => { list.Add(h); return true; }, IntPtr.Zero);
+    return list.ToArray();
+  }
+  public static IntPtr[] Descendants(IntPtr parent) {
+    var list = new List<IntPtr>();
+    EnumChildWindows(parent, (h, l) => { list.Add(h); return true; }, IntPtr.Zero);
+    return list.ToArray();
+  }
+  public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassName(h, s, s.Capacity); return s.ToString(); }
+  public static string Text(IntPtr h) {
+    int n = (int)SendMessage(h, 0x000E, IntPtr.Zero, IntPtr.Zero); // WM_GETTEXTLENGTH
+    var s = new StringBuilder(n + 1);
+    SendMessage(h, 0x000D, (IntPtr)(n + 1), s);                     // WM_GETTEXT
+    return s.ToString();
+  }
+  public static int Checked(IntPtr h) { return (int)SendMessage(h, 0x00F0, IntPtr.Zero, IntPtr.Zero); } // BM_GETCHECK
+
+  // List view items live in the dialog's process, so the item structure is placed there.
+  // LVITEMW on 64-bit: state at 12, stateMask at 16, pszText at 24, cchTextMax at 32.
+  const int Size = 1024, TextAt = 256, TextChars = 256;
+  static T InTarget<T>(IntPtr window, Func<IntPtr, IntPtr, T> use) {
+    uint pid; GetWindowThreadProcessId(window, out pid);
+    IntPtr process = OpenProcess(0x0008 | 0x0010 | 0x0020 | 0x0400, false, pid);
+    if (process == IntPtr.Zero) throw new Exception("could not open the dialog's process " + pid);
+    IntPtr remote = VirtualAllocEx(process, IntPtr.Zero, (UIntPtr)Size, 0x3000, 0x04);
+    if (remote == IntPtr.Zero) { CloseHandle(process); throw new Exception("could not place memory in the dialog's process"); }
+    try { return use(process, remote); }
+    finally { VirtualFreeEx(process, remote, UIntPtr.Zero, 0x8000); CloseHandle(process); }
+  }
+  static void Put(IntPtr process, IntPtr remote, byte[] bytes) {
+    UIntPtr done;
+    if (!WriteProcessMemory(process, remote, bytes, (UIntPtr)bytes.Length, out done)) throw new Exception("could not write the item structure");
+  }
+  public static int ListCount(IntPtr list) { return (int)SendMessage(list, 0x1004, IntPtr.Zero, IntPtr.Zero); } // LVM_GETITEMCOUNT
+  public static string ListText(IntPtr list, int index) {
+    return InTarget(list, (process, remote) => {
+      var item = new byte[Size];
+      BitConverter.GetBytes(remote.ToInt64() + TextAt).CopyTo(item, 24);
+      BitConverter.GetBytes(TextChars).CopyTo(item, 32);
+      Put(process, remote, item);
+      int n = (int)SendMessage(list, 0x1073, (IntPtr)index, remote); // LVM_GETITEMTEXTW
+      var text = new byte[TextChars * 2]; UIntPtr done;
+      ReadProcessMemory(process, (IntPtr)(remote.ToInt64() + TextAt), text, (UIntPtr)text.Length, out done);
+      return Encoding.Unicode.GetString(text, 0, Math.Max(0, Math.Min(n, TextChars)) * 2);
+    });
+  }
+  public static bool ListSelect(IntPtr list, int index) {
+    return InTarget(list, (process, remote) => {
+      var item = new byte[Size];
+      BitConverter.GetBytes(3).CopyTo(item, 12); // LVIS_FOCUSED | LVIS_SELECTED
+      BitConverter.GetBytes(3).CopyTo(item, 16);
+      Put(process, remote, item);
+      return SendMessage(list, 0x102B, (IntPtr)index, remote) != IntPtr.Zero; // LVM_SETITEMSTATE
+    });
+  }
+  // A click that the dialog handles as if the button had been pressed, without waiting for what
+  // it opens: WM_COMMAND with BN_CLICKED, posted to the button's parent.
+  public static void PostClick(IntPtr button) {
+    PostMessage(GetParent(button), 0x0111, (IntPtr)(GetDlgCtrlID(button) & 0xFFFF), button);
+  }
+  public static void SendClick(IntPtr button) { SendMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); } // BM_CLICK
+  public static void SetCheckAndNotify(IntPtr button, int state) {
+    SendMessage(button, 0x00F1, (IntPtr)state, IntPtr.Zero); // BM_SETCHECK
+    SendMessage(GetParent(button), 0x0111, (IntPtr)(GetDlgCtrlID(button) & 0xFFFF), button);
+  }
+  public static bool SheetPage(IntPtr sheet, int index) { return SendMessage(sheet, 0x0465, (IntPtr)index, IntPtr.Zero) != IntPtr.Zero; } // PSM_SETCURSEL
+  public static void SheetPress(IntPtr sheet, int button) { PostMessage(sheet, 0x0471, (IntPtr)button, IntPtr.Zero); }     // PSM_PRESSBUTTON
 }
 "@
 
-$AE = [System.Windows.Automation.AutomationElement]
-$CT = [System.Windows.Automation.ControlType]
-$Scope = [System.Windows.Automation.TreeScope]
+$PSBTN_OK = 3
+$PSBTN_CANCEL = 5
 $script:shot = 0
+$script:found = [ordered]@{}
 
 function Say($text) { Write-Host $text }
+
+# A control's text as shown, without the '&' that marks its keyboard shortcut.
+function Label($h) { return ([Win]::Text($h) -replace '&(.)', '$1') }
 
 function Shot($name) {
   $script:shot++
@@ -47,61 +139,64 @@ function Shot($name) {
   Say "  [screenshot] $file"
 }
 
-function Find-TopWindow([string]$pattern, [int]$seconds = 20) {
+function Dump($window) {
+  foreach ($h in [Win]::Descendants($window)) {
+    $class = [Win]::Class($h)
+    $check = if ($class -eq 'Button') { " check=$([Win]::Checked($h))" } else { '' }
+    Say ("    {0,-16} id={1,-5} visible={2,-5} enabled={3,-5}{4} '{5}'" -f $class, [Win]::GetDlgCtrlID($h), [Win]::IsWindowVisible($h), [Win]::IsWindowEnabled($h), $check, ((Label $h) -replace "\s+", ' '))
+  }
+}
+
+function Find-Top([scriptblock]$match, [string]$what, [int]$seconds = 20) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
-    foreach ($w in $AE::RootElement.FindAll($Scope::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
-      if ($w.Current.Name -like $pattern -and $w.Current.ClassName -eq '#32770') { return $w }
+    foreach ($h in [Win]::Top()) {
+      if ([Win]::IsWindowVisible($h) -and [Win]::Class($h) -eq '#32770' -and (& $match ([Win]::Text($h)))) { return $h }
     }
     Start-Sleep -Milliseconds 300
   }
-  $names = ($AE::RootElement.FindAll($Scope::Children, [System.Windows.Automation.Condition]::TrueCondition) | ForEach-Object { "'" + $_.Current.Name + "' [" + $_.Current.ClassName + "]" }) -join ', '
-  throw "no window like '$pattern' appeared. Top-level windows: $names"
+  $names = ([Win]::Top() | Where-Object { [Win]::IsWindowVisible($_) } | ForEach-Object { "'" + [Win]::Text($_) + "' [" + [Win]::Class($_) + "]" }) -join ', '
+  throw "no window for $what appeared. Visible top-level windows: $names"
 }
 
-function Find-All($root, [string]$kind) {
-  return @($root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.$kind" })
-}
-
-function Find-One($root, [string]$kind, [string]$pattern) {
-  $hit = Find-All $root $kind | Where-Object { $_.Current.Name -like $pattern } | Select-Object -First 1
-  if (-not $hit) { Dump-Tree $root; Shot "missing-$kind"; throw "no $kind like '$pattern' in '$($root.Current.Name)'" }
-  return $hit
-}
-
-function Dump-Tree($root) {
-  foreach ($e in $root.FindAll($Scope::Descendants, [System.Windows.Automation.Condition]::TrueCondition)) {
-    $c = $e.Current
-    Say ("    {0,-12} enabled={1,-5} '{2}'" -f $c.ControlType.ProgrammaticName.Replace('ControlType.', ''), $c.IsEnabled, ($c.Name -replace "\s+", ' '))
+# The first visible control of this class whose text matches.
+function Find-Control($window, [string]$class, [string]$pattern = '*', [switch]$Maybe) {
+  foreach ($h in [Win]::Descendants($window)) {
+    if ([Win]::Class($h) -eq $class -and [Win]::IsWindowVisible($h) -and ((Label $h) -like $pattern)) { return $h }
   }
+  if ($Maybe) { return [IntPtr]::Zero }
+  Dump $window; Shot "missing-$class"
+  throw "no visible $class like '$pattern' in '$([Win]::Text($window))'"
 }
 
-# A click that does not wait for the dialog the button opens.
-function Click-Button($button) {
-  $handle = [IntPtr]$button.Current.NativeWindowHandle
-  if ($handle -eq [IntPtr]::Zero) { throw "'$($button.Current.Name)' has no window handle" }
-  [VerifyNative]::PostMessage($handle, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
-}
-
-function Wait-Closed($window, [int]$seconds = 15) {
-  $handle = $window.Current.NativeWindowHandle
+function Wait-Gone($window, [int]$seconds = 15) {
   $deadline = (Get-Date).AddSeconds($seconds)
   while ((Get-Date) -lt $deadline) {
-    $still = $AE::RootElement.FindAll($Scope::Children, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.NativeWindowHandle -eq $handle }
-    if (-not $still) { return }
+    if (-not [Win]::IsWindow($window)) { return }
     Start-Sleep -Milliseconds 300
   }
-  throw "the window did not close"
+  Dump $window; Shot 'did-not-close'
+  throw "the window '$([Win]::Text($window))' did not close"
 }
 
-function Toggle-State($box) {
-  return $box.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Current.ToggleState.ToString()
+# Checks or clears a check box or a radio button the way a click does, and says how.
+function Set-Button($button, [int]$want) {
+  if ([Win]::Checked($button) -eq $want) { return 'already' }
+  [Win]::SetForegroundWindow([Win]::GetParent($button)) | Out-Null
+  [Win]::SendClick($button)
+  Start-Sleep -Milliseconds 400
+  if ([Win]::Checked($button) -eq $want) { return 'BM_CLICK' }
+  [Win]::SetCheckAndNotify($button, $want)
+  Start-Sleep -Milliseconds 400
+  if ([Win]::Checked($button) -eq $want) { return 'BM_SETCHECK + WM_COMMAND' }
+  throw "'$([Win]::Text($button))' could not be set to $want"
 }
 
 # ---- what Windows stored ------------------------------------------------------------------
 
 $MMDevices = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio'
 $Ducking = 'HKCU:\Software\Microsoft\Multimedia\Audio'
+$ExclusiveFmtid = '{b3f8fa53-0004-438e-9003-51a46e139bfc}'
 
 function Show-Value($value) {
   if ($value -is [byte[]]) { return 'hex:' + (($value | ForEach-Object { $_.ToString('x2') }) -join '') }
@@ -124,21 +219,21 @@ function Snapshot-Key([string]$path) {
 
 function Snapshot-All { return @{ devices = Snapshot-Key $MMDevices; ducking = Snapshot-Key $Ducking } }
 
+# Prints the values that differ and returns them as a list of "name: was -> now".
 function Diff-Snapshot($before, $after, [string]$label) {
   Say "  --- registry values that differ: $label"
-  $count = 0
+  $changes = @()
   foreach ($part in 'devices', 'ducking') {
     $names = @($before[$part].Keys) + @($after[$part].Keys) | Sort-Object -Unique
     foreach ($name in $names) {
       $was = if ($before[$part].Contains($name)) { $before[$part][$name] } else { '(no value)' }
       $now = if ($after[$part].Contains($name)) { $after[$part][$name] } else { '(no value)' }
-      if ($was -ne $now) { $count++; Say "    $name"; Say "        was: $was"; Say "        now: $now" }
+      if ($was -ne $now) { $changes += "$name : $was -> $now"; Say "    $name"; Say "        was: $was"; Say "        now: $now" }
     }
   }
-  if ($count -eq 0) { Say "    (nothing changed)" }
+  if ($changes.Count -eq 0) { Say "    (nothing changed)" }
+  return , $changes
 }
-
-$ExclusiveFmtid = '{b3f8fa53-0004-438e-9003-51a46e139bfc}'
 
 function Show-Endpoints {
   foreach ($flow in 'Render', 'Capture') {
@@ -149,9 +244,8 @@ function Show-Endpoints {
     foreach ($key in $keys) {
       $props = Get-Item (Join-Path $key.PSPath 'Properties') -ErrorAction SilentlyContinue
       $get = { param($n) if ($props -and ($props.GetValueNames() -contains $n)) { $props.GetValue($n) } else { '(no value)' } }
-      Say ("    {0} state={1} desc='{2}' device='{3}' allow[,3]={4} priority[,4]={5}" -f $key.PSChildName, $key.GetValue('DeviceState'),
-        (& $get '{a45c254e-df1c-4efd-8020-67d146a850e0},2'), (& $get '{b3f8fa53-0004-438e-9003-51a46e139bfc},6'),
-        (& $get "$ExclusiveFmtid,3"), (& $get "$ExclusiveFmtid,4"))
+      Say ("    {0} state={1} desc='{2}' allow[,3]={3} priority[,4]={4}" -f $key.PSChildName, $key.GetValue('DeviceState'),
+        (& $get '{a45c254e-df1c-4efd-8020-67d146a850e0},2'), (& $get "$ExclusiveFmtid,3"), (& $get "$ExclusiveFmtid,4"))
     }
   }
   $duck = Get-Item $Ducking -ErrorAction SilentlyContinue
@@ -161,62 +255,80 @@ function Show-Endpoints {
 
 # ---- the Sound control panel ---------------------------------------------------------------
 
+$AllowText = 'Allow applications to take exclusive control*'
+$PriorityText = 'Give exclusive mode applications priority*'
+
 function Open-Sound([int]$tab) {
   Start-Process rundll32.exe "shell32.dll,Control_RunDLL mmsys.cpl,,$tab"
-  $window = Find-TopWindow 'Sound'
-  [VerifyNative]::SetForegroundWindow([IntPtr]$window.Current.NativeWindowHandle) | Out-Null
+  $sound = Find-Top { param($t) $t -eq 'Sound' } 'Sound'
+  [Win]::SetForegroundWindow($sound) | Out-Null
   Start-Sleep -Seconds 1
-  return $window
+  return $sound
 }
 
-function Close-Sound($window) {
-  Click-Button (Find-One $window 'Button' 'OK')
-  Wait-Closed $window
+function Close-Window($window, [int]$button) {
+  [Win]::SheetPress($window, $button)
+  Wait-Gone $window
+  Start-Sleep -Seconds 1
 }
 
-# Opens the Advanced tab of one endpoint's Properties and returns the windows and check boxes.
-function Open-Advanced([int]$tab, [int]$index) {
+# Opens the Advanced page of the first endpoint's Properties on this tab of the Sound dialog.
+function Open-Advanced([int]$tab) {
   $sound = Open-Sound $tab
-  $items = Find-All $sound 'ListItem'
-  if ($items.Count -le $index) { Shot "no-endpoint-tab$tab"; Close-Sound $sound; return $null }
-  $item = $items[$index]
-  $item.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+  $list = Find-Control $sound 'SysListView32'
+  $count = [Win]::ListCount($list)
+  if ($count -lt 1) { Dump $sound; Shot "no-endpoint-tab$tab"; Close-Window $sound $PSBTN_CANCEL; return $null }
+  $names = @(0..($count - 1) | ForEach-Object { [Win]::ListText($list, $_) })
+  Say "  listed in the dialog: $($names -join ' | ')"
+  if (-not [Win]::ListSelect($list, 0)) { throw "the first endpoint could not be selected" }
   Start-Sleep -Milliseconds 500
-  Click-Button (Find-One $sound 'Button' 'Properties')
-  $props = Find-TopWindow '* Properties'
+  $button = Find-Control $sound 'Button' 'Properties'
+  if (-not [Win]::IsWindowEnabled($button)) { Dump $sound; Shot 'properties-disabled'; throw "Properties stayed disabled after selecting the first endpoint" }
+  [Win]::PostClick($button)
+  $props = Find-Top { param($t) $t -like '*Properties' } 'the endpoint Properties'
   Start-Sleep -Seconds 1
-  (Find-One $props 'TabItem' 'Advanced').GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-  Start-Sleep -Seconds 1
-  return @{
-    sound = $sound; props = $props; item = ($item.Current.Name -replace "\s+", ' ')
-    allow = Find-One $props 'CheckBox' 'Allow applications to take exclusive control*'
-    priority = Find-One $props 'CheckBox' 'Give exclusive mode applications priority*'
+  # Pages are made when first shown, so turn the pages until the Advanced one is there.
+  $allow = [IntPtr]::Zero
+  for ($page = 0; $page -lt 8 -and $allow -eq [IntPtr]::Zero; $page++) {
+    if (-not [Win]::SheetPage($props, $page)) { break }
+    Start-Sleep -Milliseconds 600
+    $allow = Find-Control $props 'Button' $AllowText -Maybe
   }
+  if ($allow -eq [IntPtr]::Zero) { Dump $props; Shot "no-advanced-tab$tab"; throw "no page of '$([Win]::Text($props))' has the exclusive mode check box" }
+  return @{ sound = $sound; props = $props; endpoint = $names[0]; title = [Win]::Text($props)
+    allow = $allow; priority = (Find-Control $props 'Button' $PriorityText) }
 }
 
-function Close-Advanced($ui, [string]$with = 'OK') {
-  Click-Button (Find-One $ui.props 'Button' $with)
-  Wait-Closed $ui.props
-  Click-Button (Find-One $ui.sound 'Button' $with)
-  Wait-Closed $ui.sound
-  Start-Sleep -Seconds 2
+function State($ui) {
+  return "allow=$([Win]::Checked($ui.allow)) priority=$([Win]::Checked($ui.priority)) (priority enabled=$([Win]::IsWindowEnabled($ui.priority)))"
 }
 
-# Clicks one check box in the real dialog and shows which stored values changed.
-function Flip([int]$tab, [int]$index, [string]$which, [string]$label) {
+function Close-Advanced($ui, [int]$button) {
+  Close-Window $ui.props $button
+  Close-Window $ui.sound $button
+  Start-Sleep -Seconds 1
+}
+
+# Sets one check box in the real dialog, presses OK, and shows which stored values changed.
+# Then opens the dialog again to see that it shows what was set.
+function Flip([int]$tab, [string]$which, [int]$want, [string]$label) {
+  Say "=== $label"
   $before = Snapshot-All
-  $ui = Open-Advanced $tab $index
-  if (-not $ui) { Say "  no endpoint in this tab"; return $false }
-  Say "  endpoint in the dialog: $($ui.item)"
-  Say "  before the click: allow=$(Toggle-State $ui.allow) priority=$(Toggle-State $ui.priority) (priority enabled=$($ui.priority.Current.IsEnabled))"
-  $ui[$which].GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern).Toggle()
-  Start-Sleep -Milliseconds 500
-  Say "  after the click:  allow=$(Toggle-State $ui.allow) priority=$(Toggle-State $ui.priority) (priority enabled=$($ui.priority.Current.IsEnabled))"
+  $ui = Open-Advanced $tab
+  if (-not $ui) { Say "  no endpoint in this tab"; return }
+  Say "  endpoint: '$($ui.endpoint)' (window '$($ui.title)')"
+  Say "  before: $(State $ui)"
+  $how = Set-Button $ui[$which] $want
+  Say "  set $which to $want with $how"
+  Say "  after:  $(State $ui)"
   Shot $label
-  Close-Advanced $ui
-  Diff-Snapshot $before (Snapshot-All) $label
-  Show-Endpoints
-  return $true
+  Close-Advanced $ui $PSBTN_OK
+  $changes = Diff-Snapshot $before (Snapshot-All) $label
+  $again = Open-Advanced $tab
+  $shown = State $again
+  Say "  opened again: $shown"
+  Close-Advanced $again $PSBTN_CANCEL
+  $script:found[$label] = @{ changes = $changes; shown = $shown }
 }
 
 # ---- run -----------------------------------------------------------------------------------
@@ -230,53 +342,72 @@ Say "=== as found"
 Show-Endpoints
 
 foreach ($flow in @(@{ tab = 0; name = 'playback' }, @{ tab = 1; name = 'recording' })) {
-  Say "=== $($flow.name): what the dialog shows"
-  $ui = Open-Advanced $flow.tab 0
+  Say "=== $($flow.name): what the dialog shows, then Cancel"
+  $before = Snapshot-All
+  $ui = Open-Advanced $flow.tab
   if (-not $ui) { Say "  no $($flow.name) endpoint is listed in the Sound control panel"; continue }
-  Say "  endpoint in the dialog: $($ui.item)"
-  Dump-Tree $ui.props
-  Say "  allow=$(Toggle-State $ui.allow) priority=$(Toggle-State $ui.priority)"
+  Say "  endpoint: '$($ui.endpoint)' (window '$($ui.title)')"
+  Dump $ui.props
+  Say "  shown: $(State $ui)"
   Shot "$($flow.name)-advanced-as-found"
-  # Cancel, so that looking at the dialog cannot be what stores a value.
-  Close-Advanced $ui 'Cancel'
-  Say "  stored values after looking and pressing Cancel:"
+  Close-Advanced $ui $PSBTN_CANCEL
+  Diff-Snapshot $before (Snapshot-All) "$($flow.name): looked and pressed Cancel" | Out-Null
+
+  Say "=== $($flow.name): open and press OK without changing anything"
+  $before = Snapshot-All
+  $ui = Open-Advanced $flow.tab
+  Close-Advanced $ui $PSBTN_OK
+  Diff-Snapshot $before (Snapshot-All) "$($flow.name): OK without a change" | Out-Null
+
+  Flip $flow.tab 'allow' 0 "$($flow.name)-allow-cleared"
+  Flip $flow.tab 'allow' 1 "$($flow.name)-allow-checked"
+  Flip $flow.tab 'priority' 0 "$($flow.name)-priority-cleared"
+  Flip $flow.tab 'priority' 1 "$($flow.name)-priority-checked"
   Show-Endpoints
-
-  Say "=== $($flow.name): clear 'Allow applications to take exclusive control of this device'"
-  Flip $flow.tab 0 'allow' "$($flow.name)-allow-cleared" | Out-Null
-  Say "=== $($flow.name): check it again"
-  Flip $flow.tab 0 'allow' "$($flow.name)-allow-checked" | Out-Null
-  Say "=== $($flow.name): clear 'Give exclusive mode applications priority'"
-  Flip $flow.tab 0 'priority' "$($flow.name)-priority-cleared" | Out-Null
-  Say "=== $($flow.name): check it again"
-  Flip $flow.tab 0 'priority' "$($flow.name)-priority-checked" | Out-Null
 }
 
-Say "=== communications tab: what the dialog shows"
+$Choices = @(
+  @{ text = 'Mute all other sounds'; label = 'mute' },
+  @{ text = 'Reduce the volume of other sounds by 80%'; label = 'reduce-80' },
+  @{ text = 'Reduce the volume of other sounds by 50%'; label = 'reduce-50' },
+  @{ text = 'Do nothing'; label = 'do-nothing' },
+  @{ text = 'Reduce the volume of other sounds by 80%'; label = 'reduce-80-again' }
+)
+
+Say "=== communications: what the dialog shows, then Cancel"
+$before = Snapshot-All
 $sound = Open-Sound 3
-Dump-Tree $sound
+Dump $sound
 Shot 'communications-as-found'
-$radios = Find-All $sound 'RadioButton'
-foreach ($r in $radios) {
-  Say ("  '{0}' selected={1}" -f $r.Current.Name, $r.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected)
-}
-Click-Button (Find-One $sound 'Button' 'Cancel')
-Wait-Closed $sound
-Say "  stored values after looking and pressing Cancel:"
-Show-Endpoints
+Close-Window $sound $PSBTN_CANCEL
+Diff-Snapshot $before (Snapshot-All) 'communications: looked and pressed Cancel' | Out-Null
 
-foreach ($choice in 'Do nothing', 'Mute all other sounds', 'Reduce the volume of other sounds by 50%', 'Reduce the volume of other sounds by 80%') {
-  Say "=== communications tab: choose '$choice'"
+foreach ($choice in $Choices) {
+  $label = "communications-$($choice.label)"
+  Say "=== $label"
   $before = Snapshot-All
   $sound = Open-Sound 3
-  $radio = Find-One $sound 'RadioButton' "$choice*"
-  $radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
-  Start-Sleep -Milliseconds 500
-  Say "  selected in the dialog: $($radio.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected)"
-  Shot ('communications-' + ($choice -replace '[^A-Za-z0-9]+', '-'))
-  Close-Sound $sound
-  Start-Sleep -Seconds 1
-  Diff-Snapshot $before (Snapshot-All) $choice
-  Show-Endpoints
+  $radio = Find-Control $sound 'Button' "$($choice.text)*"
+  $how = Set-Button $radio 1
+  Say "  chose '$($choice.text)' with $how"
+  Shot $label
+  Close-Window $sound $PSBTN_OK
+  $changes = Diff-Snapshot $before (Snapshot-All) $label
+  $sound = Open-Sound 3
+  $shown = ($Choices | Select-Object -ExpandProperty text -Unique | Where-Object { [Win]::Checked((Find-Control $sound 'Button' "$_*")) -eq 1 }) -join ', '
+  Say "  opened again, chosen: $shown"
+  Close-Window $sound $PSBTN_CANCEL
+  $script:found[$label] = @{ changes = $changes; shown = $shown }
+}
+
+Say "=== as left"
+Show-Endpoints
+
+Say "=== summary: what each change stored"
+foreach ($label in $script:found.Keys) {
+  Say "  $label"
+  Say "    shown when opened again: $($script:found[$label].shown)"
+  if ($script:found[$label].changes.Count -eq 0) { Say "    stored: (nothing changed)" }
+  foreach ($c in $script:found[$label].changes) { Say "    stored: $c" }
 }
 Say "=== done"
