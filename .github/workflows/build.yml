@@ -265,7 +265,12 @@ jobs:
           fi
           mkdir -p "$data"
           echo "kept across the update" > "$data/update-check.txt"
-          before=$(cat "$data/settings.json" "$data/baseline.json" "$data/timeline.json" 2>/dev/null | cksum)
+          # The files that exist here (a baseline is saved only when the user asks). Settings
+          # always exist after the earlier steps, so something is always compared.
+          test -f "$data/settings.json" || { echo "no settings to compare"; exit 1; }
+          sums() { for f in settings.json baseline.json timeline.json update-check.txt; do if [ -f "$data/$f" ]; then cksum "$data/$f"; fi; done; }
+          before=$(sums)
+          echo "$before"
           ls -la "$data"
           if [ "$RUNNER_OS" = "Windows" ]; then
             run_installer target/release/bundle/nsis/*.exe
@@ -279,7 +284,8 @@ jobs:
           case "$version" in "$want"*) ;; *) echo "the new version was not installed over the old one"; exit 1 ;; esac
           ls -la "$data"
           test -f "$data/update-check.txt" || { echo "Livecanary's own folder was emptied by the installer"; exit 1; }
-          after=$(cat "$data/settings.json" "$data/baseline.json" "$data/timeline.json" 2>/dev/null | cksum)
+          after=$(sums)
+          echo "$after"
           [ "$before" = "$after" ] || { echo "settings, baseline or timeline changed during the install"; exit 1; }
           echo "Livecanary's own files stayed as they were"
       - name: Say what was running between the two starts
