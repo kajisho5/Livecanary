@@ -1015,7 +1015,7 @@ Apple の開発者向けの説明には、この層の関数のページが無�
 |---|---|---|
 | 上り・下り | `sysctl` の `NET_RT_IFLIST2` で得る `if_msghdr2` の `if_data64`（`ifi_obytes`・`ifi_ibytes`。64ビット）。数えるのは、動いている Ethernet と Wi-Fi（`IFT_ETHER`）だけ | ヘッダー https://github.com/apple-oss-distributions/xnu/blob/main/bsd/sys/socket.h （`NET_RT_IFLIST2`）、 https://github.com/apple-oss-distributions/xnu/blob/main/bsd/net/if.h （`if_msghdr2`）、 https://github.com/apple-oss-distributions/xnu/blob/main/bsd/net/if_var.h （`if_data64`）。`getifaddrs` の `if_data` は32ビット（https://developer.apple.com/forums/thread/108206 ）なので使わない |
 | CPU | `host_statistics` の `HOST_CPU_LOAD_INFO`（状態ごとの時間）の差 | https://opensource.apple.com/source/xnu/xnu-792/osfmk/man/host_statistics.html 、 https://opensource.apple.com/source/xnu/xnu-6153.41.3/osfmk/mach/host_info.h.auto.html |
-| メモリ | `host_statistics64` の `HOST_VM_INFO64` と `hw.memsize`。使っている割合 = 1 −（active + inactive + free + speculative のページ）÷ 全体。カーネルの説明にある「圧縮していない、使えるメモリ」の数え方に合わせた | https://github.com/apple-oss-distributions/xnu/blob/main/doc/vm/memorystatus_notify.md |
+| メモリ | `host_statistics64` の `HOST_VM_INFO64` と `hw.memsize`。使っている割合 = 1 −（active + inactive + free のページ）÷ 全体。カーネルの説明にある「圧縮していない、使えるメモリ」（active + inactive + free + speculative）の数え方に合わせた。`free_count` には speculative がもう入っているので、足し直さない（0.8.1 で直した。xnu の `osfmk/kern/host.c`） | https://github.com/apple-oss-distributions/xnu/blob/main/doc/vm/memorystatus_notify.md |
 | GPU | 公開された読み方が見つからない | — |
 
 - `getifaddrs` の `ifi_obytes` は32ビットで、4GBで0に戻る（https://developer.apple.com/forums/thread/108206 ）。そのため64ビットの `if_data64` を読む。数字が前より減ったときは（機材がつなぎ直されたなど）、その回の上り・下りは「分かりません」にする
@@ -1314,3 +1314,14 @@ site/                      ページ（アプリとは別の package.json）
 - `site/` だけの部品で組み立てた（CI と同じく、アプリ側の `node_modules` を外して試した）
 - 組み立てたページを、JavaScript を切った Chrome で開き、英語と日本語を幅1280と390で撮影した。横へのはみ出しが無いことを機械で確かめ、画像を目で見て見本と同じであることを確かめた
 - 確かめていないこと：iPhone の Safari での表示
+
+## 24. Mac 用の署名と公証（runway。2026-12-04）
+
+- きっかけ：本人の「runway の俺のリポつかって apple の通したらええやん」。runway（`kajisho5/runway`）の手順書 `docs/playbook.md` の 8章（Mac アプリを App Store の外で配る）に従った
+- runway の `repos.txt` に Livecanary を足し、sync-secrets で Apple の鍵をこのリポジトリの Secrets にコピーした（kajisho5/runway#6）。鍵はファイルにもログにも出さない
+- `build.yml` の `mac-signed` が runway の `mac-notarize.yml` を呼ぶ。組み立て（`npx tauri build --bundles app`）、Developer ID の署名（hardened runtime）、Apple の公証、ステープル、「アプリケーション」へのリンク入りの .dmg まで
+- `mac-check`：できた .dmg に「ブラウザーで落とした」印を付け、stapler と spctl で確かめ、`/Applications` に入れて起動し、窓が動くことを確かめる。リリースはこれが通ったときだけ
+- リリースに載せる名前は今までと同じ `Livecanary_<バージョン>_aarch64.dmg`（新しいバージョンのお知らせが、この名前でファイルを探すため）
+- 署名にはアカウントの登録名が入る。Mac でアプリの情報を開くと、開発元として表示される
+- Windows の署名は別。runway には SignPath の仕組みがあるが、申請と審査が要る（手順書 8-1）。まだ申請していない
+- 確かめていないこと：実際の Mac

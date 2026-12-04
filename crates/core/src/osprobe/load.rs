@@ -22,6 +22,9 @@
 //! - memory: `host_statistics64` with `HOST_VM_INFO64`; in use = total minus "available non
 //!   compressed memory" (active + inactive + free + speculative), as the kernel's own notes
 //!   define it: https://github.com/apple-oss-distributions/xnu/blob/main/doc/vm/memorystatus_notify.md
+//!   The `free_count` it gives already holds the speculative pages (`free_count =
+//!   vm_page_free_count + speculative_count` in osfmk/kern/host.c), so they are not added again:
+//!   https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/kern/host.c
 //! - GPU: no documented way; always "could not be read"
 
 use crate::load::Reading;
@@ -42,6 +45,20 @@ unsafe impl Send for LoadReader {}
 
 /// Whether the memory value is worked out by Livecanary from parts (macOS), not given by the OS.
 pub const MEMORY_APPROXIMATE: bool = cfg!(target_os = "macos");
+
+/// The share of memory in use on macOS, in percent, from the page counts of `HOST_VM_INFO64`.
+/// `free` is the kernel's `free_count`, which already holds the speculative pages, so they are
+/// not counted a second time. Counts that add up to more than the whole are not a reading.
+pub fn mac_memory_in_use(active: u64, inactive: u64, free: u64, page: u64, total: u64) -> Result<f64, String> {
+    if total == 0 || page == 0 {
+        return Err("the total memory or the page size was zero".into());
+    }
+    let available = active.saturating_add(inactive).saturating_add(free).saturating_mul(page);
+    if available > total {
+        return Err("the memory counts did not add up".into());
+    }
+    Ok((1.0 - available as f64 / total as f64) * 100.0)
+}
 
 impl Default for LoadReader {
     fn default() -> Self {
@@ -362,11 +379,32 @@ mod macos_read {
             return Err(format!("host_statistics64 HOST_VM_INFO64 failed with {ok}"));
         }
         let s = unsafe { stat.assume_init() };
-        let available_pages = u64::from(s.active_count) + u64::from(s.inactive_count) + u64::from(s.free_count) + u64::from(s.speculative_count);
-        let available = available_pages.saturating_mul(page as u64);
-        if available > total {
-            return Err("the memory counts did not add up".into());
-        }
-        Ok((1.0 - available as f64 / total as f64) * 100.0)
+        super::mac_memory_in_use(u64::from(s.active_count), u64::from(s.inactive_count), u64::from(s.free_count), page as u64, total)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mac_memory_in_use;
+
+    const PAGE: u64 = 16_384;
+
+    #[test]
+    fn speculative_pages_are_counted_once() {
+        // 8 GiB is 524 288 pages of 16 KiB. The kernel's free_count (100 000 pages) already holds
+        // 60 000 speculative pages. Counted once, 500 000 pages are available; adding the
+        // speculative ones again gives 560 000, more than the whole, which is what a GitHub macOS
+        // machine showed.
+        let total = 8 * 1024 * 1024 * 1024;
+        let used = mac_memory_in_use(250_000, 150_000, 100_000, PAGE, total).unwrap();
+        assert!((used - 4.63).abs() < 0.01, "{used}");
+        assert!(mac_memory_in_use(250_000, 150_000, 100_000 + 60_000, PAGE, total).is_err());
+    }
+
+    #[test]
+    fn counts_past_the_whole_are_not_a_reading() {
+        assert!(mac_memory_in_use(400_000, 100_000, 100_000, PAGE, 8 * 1024 * 1024 * 1024).is_err());
+        assert!(mac_memory_in_use(1, 1, 1, PAGE, 0).is_err());
+        assert!(mac_memory_in_use(1, 1, 1, 0, 1024).is_err());
     }
 }

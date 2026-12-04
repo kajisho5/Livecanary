@@ -20,8 +20,8 @@ export const w = {
   macSub: { en: "macOS (Apple silicon)", ja: "macOS（Appleシリコン）" },
   // new
   early: {
-    en: "Free and open source (MIT License). Version 0.8.0 is an early build: not yet tried on a real streaming PC, and the apps are not signed.",
-    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.8.0 は試作の段階です。実際の配信PCではまだ試しておらず、アプリに署名もありません。",
+    en: "Free and open source (MIT License). Version 0.8.1 is an early build: not yet tried on a real streaming PC, and the Windows installer is not signed.",
+    ja: "無料で使えます（MITライセンスのオープンソース）。バージョン 0.8.1 は試作の段階です。実際の配信PCではまだ試しておらず、Windows用のインストーラーには署名がありません。",
   },
   whenTitle: { en: "For moments like these", ja: "こんなときのために" },
   when: [
@@ -99,8 +99,8 @@ export const w = {
   ] as Record<Lang, [string, string]>[],
   installTitle: { en: "Install", ja: "入れ方" },
   install: {
-    en: "The download opens the release page. Take the newest version at the top: the .exe for Windows, the .dmg for Mac. The installer is not signed, so Windows shows a warning (SmartScreen) before it runs. The Mac app has not been checked by Apple (notarization), so it does not open as it is; Apple explains how to open it.",
-    ja: "ダウンロードのボタンはリリースのページを開きます。いちばん上の新しいバージョンから、Windowsは .exe、Macは .dmg を落とします。インストーラーに署名が無いので、Windowsは実行の前に警告（SmartScreen）を出します。Mac用はAppleの確認（公証）を受けていないので、そのままでは開けません。開き方はAppleが案内しています。",
+    en: "The download opens the release page. Take the newest version at the top: the .exe for Windows, the .dmg for Mac. The Windows installer is not signed, so Windows shows a warning (SmartScreen) before it runs. The Mac app is checked by Apple (notarized) from version 0.8.1; for 0.8.0 and earlier, Apple explains how to open it.",
+    ja: "ダウンロードのボタンはリリースのページを開きます。いちばん上の新しいバージョンから、Windowsは .exe、Macは .dmg を落とします。Windows用のインストーラーには署名が無いので、Windowsは実行の前に警告（SmartScreen）を出します。Mac用はバージョン 0.8.1 からAppleの確認（公証）を受けています。0.8.0 までの開き方はAppleが案内しています。",
   },
   appleHelp: { en: "Apple: open a Mac app from an unknown developer", ja: "Apple：開発元が不明なMacアプリを開く" },
   noIntel: { en: "There is no build for Intel Macs or Linux.", ja: "IntelのMac用とLinux用はありません。" },

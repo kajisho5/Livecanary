@@ -54,7 +54,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.8.0 (nine files; three of them make up the USB check):
+last read. These are all the rules in version 0.8.1 (nine files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -154,19 +154,20 @@ and timeline (checked with the real installers on GitHub's Windows and macOS mac
 - Windows (64-bit): `Livecanary_<version>_x64-setup.exe`
 - macOS (Apple silicon): `Livecanary_<version>_aarch64.dmg`
 
-**The apps are not signed.**
+**Signing**
 
 - Windows: the installer has no code signature, so Windows shows a SmartScreen warning.
-- macOS: the build is ad-hoc signed only and is not notarized, so macOS will not open it straight
-  away. Apple describes how to
+- macOS: from version 0.8.1, the app is signed with a Developer ID and notarized by Apple. On
+  GitHub's macOS machine, the .dmg was marked as downloaded by a browser, and macOS's own check
+  (`spctl`) accepted the app as "Notarized Developer ID"; the app then started. This has not been
+  tried on a real Mac. Version 0.8.0 and earlier are not notarized: Apple describes how to
   [open an app from an unknown developer](https://support.apple.com/guide/mac-help/mh40616/mac).
-  This has not been tried on a real Mac.
 
 There is no Intel Mac build and no Linux build.
 
 ## Status
 
-**Version 0.8.0, an early build.** Read this before relying on it.
+**Version 0.8.1, an early build.** Read this before relying on it.
 
 Checked:
 
