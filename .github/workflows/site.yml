@@ -47,7 +47,7 @@ jobs:
           grep -q 'content="https://kajisho5.github.io/Livecanary/og-en.png"' site/dist/index.html
           grep -q 'content="https://kajisho5.github.io/Livecanary/og-ja.png"' site/dist/ja/index.html
           grep -q '「OBS」と「OBS Studio」は、OBS Project のソフトの名前です。' site/dist/ja/index.html
-          grep -q 'not made, endorsed or affiliated with the OBS Project' site/dist/index.html
+          grep -q 'not made by, endorsed by or affiliated with the OBS Project' site/dist/index.html
 
   deploy:
     name: Publish to GitHub Pages
