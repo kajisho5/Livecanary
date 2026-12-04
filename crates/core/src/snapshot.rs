@@ -1,0 +1,125 @@
+//! Compares a saved fact sheet (the baseline) with the current one: "what is different from
+//! last night?". A change is not a fault by itself, so most changes are only information.
+
+use crate::facts::{Device, FactSheet};
+use crate::rules::Level;
+use crate::text::Text;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Change {
+    pub key: String,
+    pub level: Level,
+    pub title: Text,
+    pub was: String,
+    pub now: String,
+}
+
+/// Facts worth comparing, with the words to show. Facts that change all the time (is OBS
+/// running, is it live) are left out on purpose.
+const COMPARED: &[(&str, &str, &str)] = &[
+    ("obs.version", "OBS version changed", "OBSのバージョンが変わりました"),
+    ("obs.plugins", "OBS plugins changed", "OBSのプラグインが変わりました"),
+    ("obs.recording_format", "Recording format changed", "録画の形式が変わりました"),
+    ("obs.output_mode", "OBS output mode changed", "OBSの出力モードが変わりました"),
+    ("obs.reconnect", "Automatic reconnect setting changed", "自動再接続の設定が変わりました"),
+    ("os.version", "The operating system was updated", "OSが更新されました"),
+    ("power.usb_selective_suspend_ac", "USB power saving setting changed", "USBの省電力の設定が変わりました"),
+    ("power.sleep", "Sleep timer changed", "スリープまでの時間が変わりました"),
+    ("power.displaysleep", "Display sleep timer changed", "画面が消えるまでの時間が変わりました"),
+];
+
+fn show(value: Option<&Value>) -> String {
+    match value {
+        None | Some(Value::Null) => "—".to_string(),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Array(items)) => format!("{} items", items.len()),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn list_diff(was: &Value, now: &Value) -> Option<(String, String)> {
+    let (Value::Array(a), Value::Array(b)) = (was, now) else { return None };
+    let names = |list: &[Value], other: &[Value]| {
+        list.iter().filter(|v| !other.contains(v)).filter_map(Value::as_str).collect::<Vec<_>>().join(", ")
+    };
+    let removed = names(a, b);
+    let added = names(b, a);
+    Some((
+        if removed.is_empty() { "—".to_string() } else { removed },
+        if added.is_empty() { "—".to_string() } else { added },
+    ))
+}
+
+fn same_device(a: &Device, b: &Device) -> bool {
+    a.name == b.name && a.class == b.class
+}
+
+pub fn diff(baseline: &FactSheet, current: &FactSheet) -> Vec<Change> {
+    let mut changes = Vec::new();
+
+    for (key, en, ja) in COMPARED {
+        // Only compare what was confirmed both times. An unknown is not a change.
+        let (Some(was), Some(now)) = (baseline.get(key), current.get(key)) else { continue };
+        if was == now {
+            continue;
+        }
+        let (was_text, now_text) = list_diff(was, now).unwrap_or_else(|| (show(Some(was)), show(Some(now))));
+        changes.push(Change { key: key.to_string(), level: Level::Info, title: Text::new(*en, *ja), was: was_text, now: now_text });
+    }
+
+    let both_listed = baseline.devices_status.as_ref().is_some_and(|f| f.status == crate::facts::Status::Confirmed)
+        && current.devices_status.as_ref().is_some_and(|f| f.status == crate::facts::Status::Confirmed);
+    if both_listed {
+        for old in &baseline.devices {
+            match current.devices.iter().find(|d| same_device(d, old)) {
+                None => changes.push(Change {
+                    key: format!("device.removed:{}", old.name),
+                    // A device OBS was using is gone: that needs a look before going live.
+                    level: if old.used_by_obs { Level::Warn } else { Level::Info },
+                    title: Text::new(format!("{} is no longer connected", old.name), format!("{} がつながっていません", old.name)),
+                    was: "connected".to_string(),
+                    now: "not found".to_string(),
+                }),
+                Some(new) => {
+                    if !old.id.is_empty() && !new.id.is_empty() && old.id != new.id {
+                        changes.push(Change {
+                            key: format!("device.moved:{}", old.name),
+                            level: Level::Info,
+                            title: Text::new(
+                                format!("{} is connected differently (another port or hub)", old.name),
+                                format!("{} のつなぎ方が変わりました（別の差し込み口やハブ）", old.name),
+                            ),
+                            was: old.id.clone(),
+                            now: new.id.clone(),
+                        });
+                    }
+                    if old.driver_version.is_some() && new.driver_version.is_some() && old.driver_version != new.driver_version {
+                        changes.push(Change {
+                            key: format!("device.driver:{}", old.name),
+                            level: Level::Info,
+                            title: Text::new(format!("{} driver changed", old.name), format!("{} のドライバーが変わりました", old.name)),
+                            was: old.driver_version.clone().unwrap_or_default(),
+                            now: new.driver_version.clone().unwrap_or_default(),
+                        });
+                    }
+                }
+            }
+        }
+        for new in &current.devices {
+            if !baseline.devices.iter().any(|d| same_device(d, new)) {
+                changes.push(Change {
+                    key: format!("device.added:{}", new.name),
+                    level: Level::Info,
+                    title: Text::new(format!("{} is new", new.name), format!("{} が新しくつながっています", new.name)),
+                    was: "not found".to_string(),
+                    now: "connected".to_string(),
+                });
+            }
+        }
+    }
+
+    changes.sort_by(|a, b| b.level.cmp(&a.level).then(a.key.cmp(&b.key)));
+    changes
+}

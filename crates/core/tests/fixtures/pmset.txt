@@ -1,0 +1,10 @@
+System-wide power settings:
+Currently in use:
+ standby              1
+ Sleep On Power Button 1
+ hibernatefile        /var/vm/sleepimage
+ powernap             1
+ disksleep            10
+ sleep                1 (sleep prevented by coreaudiod)
+ displaysleep         10
+ tcpkeepalive         1

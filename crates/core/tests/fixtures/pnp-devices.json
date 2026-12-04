@@ -1,0 +1,7 @@
+[
+  {"FriendlyName":"Delta Capture 4K","Class":"Camera","InstanceId":"USB\\VID_0000&PID_0001\\A1","Status":"OK"},
+  {"FriendlyName":"Line (Nimbus Audio 8)","Class":"AudioEndpoint","InstanceId":"SWD\\MMDEVAPI\\{0.0.1.00000000}.{aaaa}","Status":"OK"},
+  {"FriendlyName":"Orbit Cam S","Class":"Camera","InstanceId":"USB\\VID_0000&PID_0002\\B2","Status":"OK"},
+  {"FriendlyName":"HID Keyboard Device","Class":"Keyboard","InstanceId":"HID\\VID_0000&PID_0003\\C3","Status":"OK"},
+  {"FriendlyName":null,"Class":"Camera","InstanceId":"USB\\VID_0000&PID_0004\\D4","Status":"OK"}
+]

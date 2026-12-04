@@ -1,0 +1,48 @@
+@import "tailwindcss";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/600.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/space-mono/400.css";
+@import "@fontsource/space-mono/700.css";
+@import "@fontsource/noto-sans-jp/500.css";
+@import "@fontsource/noto-sans-jp/700.css";
+
+@theme {
+  --color-ink: #111111;
+  --color-ink-soft: #2b2b2b;
+  --color-paper: #ffffff;
+  --color-clear: #2fbf71;
+  --color-check: #f6c90e;
+  --color-check-tint: #fff8d6;
+  --color-alert: #c62828;
+  --color-alert-tint: #fce4e4;
+  --color-quiet: #f2f2f2;
+  --font-sans: "Space Grotesk", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono: "Space Mono", "Noto Sans JP", ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a,
+summary {
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}

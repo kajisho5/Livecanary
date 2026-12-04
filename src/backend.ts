@@ -1,0 +1,36 @@
+// The only place that talks to the Rust side. In a plain browser during development there is no
+// Rust side, so the design preview data from src/dev is used instead. That data never ships in
+// the app: the import below is removed from production builds.
+
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { Report, Settings, TimelineEvent } from "./types";
+
+type Preview = typeof import("./dev/preview");
+let preview: Promise<Preview> | null = null;
+
+function devPreview(): Promise<Preview> {
+  if (!import.meta.env.DEV) {
+    throw new Error("Livecanary's window must be opened by the Livecanary app.");
+  }
+  preview ??= import("./dev/preview");
+  return preview;
+}
+
+async function call<T>(command: string, args: Record<string, unknown>, inPreview: (p: Preview) => T): Promise<T> {
+  if (isTauri()) return invoke<T>(command, args);
+  return inPreview(await devPreview());
+}
+
+export const getReport = () => call<Report>("get_report", {}, (p) => p.report());
+export const getTimeline = () => call<TimelineEvent[]>("get_timeline", {}, (p) => p.timeline());
+export const saveBaseline = () => call<Report>("save_baseline", {}, (p) => p.saveBaseline());
+export const getSettings = () => call<Settings>("get_settings", {}, (p) => p.settings());
+export const setSettings = (settings: Settings) => call<Settings>("set_settings", { settings }, (p) => p.setSettings(settings));
+export const openTarget = (name: string) => call<void>("open_target", { name }, () => undefined);
+export const openSource = (url: string) => call<void>("open_source", { url }, () => void window.open(url, "_blank", "noopener"));
+
+export async function onReport(handler: (report: Report) => void): Promise<() => void> {
+  if (!isTauri()) return () => undefined;
+  return listen<Report>("report", (event) => handler(event.payload));
+}

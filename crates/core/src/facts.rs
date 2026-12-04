@@ -1,0 +1,76 @@
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Read from the system and understood.
+    Confirmed,
+    /// We tried and could not read it, or could not understand what we read.
+    Unknown,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Fact {
+    pub value: Value,
+    pub status: Status,
+    /// How this was checked, or why it could not be.
+    pub how: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct Device {
+    /// Identifier the operating system gives the device. It can change when the device moves to
+    /// another port.
+    pub id: String,
+    pub name: String,
+    pub class: String,
+    pub driver_version: Option<String>,
+    pub status: Option<String>,
+    /// True when the current OBS log names this device as a source.
+    pub used_by_obs: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+pub struct FactSheet {
+    pub taken_at: String,
+    pub os: String,
+    pub facts: BTreeMap<String, Fact>,
+    pub devices: Vec<Device>,
+    /// Whether the device list itself could be read.
+    pub devices_status: Option<Fact>,
+}
+
+impl FactSheet {
+    pub fn new(os: &str, taken_at: &str) -> Self {
+        FactSheet { taken_at: taken_at.to_string(), os: os.to_string(), ..Default::default() }
+    }
+
+    pub fn confirm(&mut self, key: &str, value: impl Into<Value>, how: &str) {
+        self.facts.insert(
+            key.to_string(),
+            Fact { value: value.into(), status: Status::Confirmed, how: how.to_string() },
+        );
+    }
+
+    pub fn unknown(&mut self, key: &str, why: &str) {
+        self.facts.insert(
+            key.to_string(),
+            Fact { value: Value::Null, status: Status::Unknown, how: why.to_string() },
+        );
+    }
+
+    /// The value of a fact, only if it was confirmed.
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        self.facts.get(key).filter(|f| f.status == Status::Confirmed).map(|f| &f.value)
+    }
+
+    pub fn get_bool(&self, key: &str) -> Option<bool> {
+        self.get(key).and_then(Value::as_bool)
+    }
+
+    pub fn get_str(&self, key: &str) -> Option<&str> {
+        self.get(key).and_then(Value::as_str)
+    }
+}

@@ -1,0 +1,21 @@
+{
+  "id": "obs-recording-mp4",
+  "pillar": "settings",
+  "os": "any",
+  "when": [{ "fact": "obs.recording_format", "op": "eq", "value": "mp4" }],
+  "level": "warn",
+  "title": {
+    "en": "Recordings are saved as plain MP4",
+    "ja": "録画がふつうのMP4で保存されます"
+  },
+  "message": {
+    "en": "If OBS or the PC stops in the middle of a recording, a plain MP4 file can become unreadable. OBS's own log analyzer flags this.",
+    "ja": "録画の途中でOBSやPCが止まると、ふつうのMP4は開けなくなることがあります。OBS公式のログ解析ツールもこの設定を指摘します。"
+  },
+  "fix": [
+    { "en": "In OBS, open Settings, then Output, then Recording.", "ja": "OBSで「設定」→「出力」→「録画」を開きます。" },
+    { "en": "Change Recording Format to a format that survives a crash, such as MKV.", "ja": "「録画フォーマット」を、途中で止まっても残る形式（MKVなど）に変えます。" }
+  ],
+  "sources": ["https://github.com/obsproject/loganalyzer", "https://obsproject.com/analyzer"],
+  "checked": "2026-12-04"
+}

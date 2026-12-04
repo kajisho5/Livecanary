@@ -1,0 +1,151 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: Core tests and window build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - name: Core tests (parsers, rules, changes, incidents, report)
+        run: cargo test -p livecanary-core
+      - name: Lint the core
+        run: cargo clippy -p livecanary-core --all-targets -- -D warnings
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type-check and build the window
+        run: npm run build
+      - name: The design preview data must not ship
+        run: |
+          if grep -rl "Delta Capture" dist/assets/*.js; then
+            echo "preview data found in the production bundle" && exit 1
+          fi
+
+  probe:
+    name: Read a real ${{ matrix.name }} machine
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            require: --require os.version --require power.usb_selective_suspend_ac --require-devices
+          - name: macOS
+            os: macos-latest
+            require: --require os.version --require power.sleep --require-devices
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p livecanary-core
+      - name: Run the read-only probe on this machine
+        shell: bash
+        run: cargo run -p livecanary-core --bin livecanary-probe -- --pretty ${{ matrix.require }}
+
+  app:
+    name: Build the ${{ matrix.name }} app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            artifact: livecanary-windows
+            path: target/release/bundle/nsis/*.exe
+          - name: macOS
+            os: macos-latest
+            artifact: livecanary-macos
+            path: target/release/bundle/dmg/*.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: Swatinem/rust-cache@v2
+      - name: Lint the app
+        run: cargo clippy -p livecanary -- -D warnings
+      - name: Build
+        run: npx tauri build
+      - name: Start the app and check that it runs
+        shell: bash
+        run: |
+          # Starts the real app, waits, and checks two things: it is still running, and the window
+          # reached the app (on first run the window saves the language it picked).
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            data="$APPDATA/com.seventhwell.livecanary"
+            ./target/release/livecanary.exe &
+          else
+            data="$HOME/Library/Application Support/com.seventhwell.livecanary"
+            ./target/release/livecanary &
+          fi
+          pid=$!
+          for i in $(seq 1 30); do
+            [ -f "$data/settings.json" ] && break
+            sleep 2
+          done
+          kill -0 "$pid" || { echo "the app exited on its own"; exit 1; }
+          ls -la "$data" || true
+          test -f "$data/settings.json" || { echo "the window never reached the app"; kill "$pid"; exit 1; }
+          cat "$data/settings.json"
+          grep -q '"language_chosen": true' "$data/settings.json"
+          kill "$pid"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.path }}
+          if-no-files-found: error
+
+  release:
+    name: Release when the version is new
+    needs: [core, probe, app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the version
+        id: version
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$version" >/dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v8
+        if: steps.version.outputs.new == 'true'
+        with:
+          path: artifacts
+          merge-multiple: true
+      - name: Publish
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          notes="docs/release-notes/$VERSION.md"
+          test -f "$notes" || { echo "write $notes before releasing $VERSION" && exit 1; }
+          # Versions below 1.0 are published as pre-releases.
+          flag=""
+          case "$VERSION" in 0.*) flag="--prerelease" ;; esac
+          gh release create "v$VERSION" artifacts/* --title "Livecanary $VERSION" --notes-file "$notes" $flag

@@ -1,0 +1,17 @@
+//! Livecanary core: everything here only reads.
+//!
+//! The flow is always: probe (collect facts) -> judge (rules, changes, incidents) -> report.
+//! A fact is either confirmed, with a note on how it was checked, or unknown. Unknown facts are
+//! never guessed.
+
+pub mod facts;
+pub mod monitor;
+pub mod obsconfig;
+pub mod obslog;
+pub mod osprobe;
+pub mod probe;
+pub mod report;
+pub mod rules;
+pub mod snapshot;
+pub mod text;
+pub mod timeline;

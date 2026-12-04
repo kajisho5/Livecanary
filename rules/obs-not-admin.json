@@ -1,0 +1,26 @@
+{
+  "id": "obs-not-admin",
+  "pillar": "settings",
+  "os": "windows",
+  "when": [
+    {
+      "fact": "obs.running_as_admin",
+      "op": "eq",
+      "value": false
+    }
+  ],
+  "level": "info",
+  "title": {
+    "en": "OBS is not running as administrator",
+    "ja": "OBSが管理者として動いていません"
+  },
+  "message": {
+    "en": "OBS's own log analyzer lists this as information. Nothing is wrong by itself.",
+    "ja": "OBS公式のログ解析ツールが「情報」として挙げる項目です。これだけで問題があるわけではありません。"
+  },
+  "sources": [
+    "https://github.com/obsproject/loganalyzer",
+    "https://obsproject.com/analyzer"
+  ],
+  "checked": "2026-12-04"
+}
