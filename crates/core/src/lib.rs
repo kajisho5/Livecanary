@@ -20,3 +20,4 @@ pub mod statusfile;
 pub mod store;
 pub mod text;
 pub mod timeline;
+pub mod update;
