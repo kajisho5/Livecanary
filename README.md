@@ -54,7 +54,7 @@ window is in English and Japanese.
 ## What it looks at
 
 Every rule is a JSON file in [`rules/`](rules) that names its sources and the date they were
-last read. These are all the rules in version 0.8.1 (nine files; three of them make up the USB check):
+last read. These are all the rules in version 0.9.0 (nine files; three of them make up the USB check):
 
 - **USB power saving (USB selective suspend) is on.** Windows. Windows can pause an idle USB
   device. For capture devices, cameras and audio interfaces this can cause a disconnect.
@@ -152,7 +152,8 @@ new version over the old one leaves Livecanary's own folder as it is, with your 
 and timeline (checked with the real installers on GitHub's Windows and macOS machines).
 
 - Windows (64-bit): `Livecanary_<version>_x64-setup.exe`
-- macOS (Apple silicon): `Livecanary_<version>_aarch64.dmg`
+- macOS (Apple silicon and Intel): `Livecanary_<version>_universal.dmg`. Up to version 0.8.1
+  the Mac app was for Apple silicon only, named `Livecanary_<version>_aarch64.dmg`
 
 **Signing**
 
@@ -163,11 +164,14 @@ and timeline (checked with the real installers on GitHub's Windows and macOS mac
   tried on a real Mac. Version 0.8.0 and earlier are not notarized: Apple describes how to
   [open an app from an unknown developer](https://support.apple.com/guide/mac-help/mh40616/mac).
 
-There is no Intel Mac build and no Linux build.
+From version 0.9.0 the Mac app is one app for both Apple silicon and Intel Macs (a universal
+binary). It was started on GitHub's Apple silicon and Intel macOS machines, not on a real Mac.
+
+There is no Linux build.
 
 ## Status
 
-**Version 0.8.1, an early build.** Read this before relying on it.
+**Version 0.9.0, an early build.** Read this before relying on it.
 
 Checked:
 
