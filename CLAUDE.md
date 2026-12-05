@@ -31,6 +31,7 @@
 - `cargo test -p livecanary-core`、`cargo clippy -p livecanary-core --all-targets -- -D warnings`
 - `npm run build`
 - アプリ本体は Linux では組み立てられない。`cargo check -p livecanary --target x86_64-pc-windows-msvc` で検査し、実際の組み立てと実機の下調べは GitHub Actions（Windows・macOS）で行う
+- 新しいものを足したら、プルリクエストを出す前に毎回バグの点検（`/code-review`）をする。見つかったものは直すか、直さない理由を設計書に書く
 - 画面を変えたら `npm run dev` で開いて撮影して確認する（`?scene=check|clear|alert|waiting`、`?lang=ja`）
 
 ## リリース

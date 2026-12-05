@@ -208,12 +208,15 @@ fn open_by_hand(app: &AppHandle) {
     show_window(app);
 }
 
-fn show_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    }
+/// Brings the window up. False when there is no window to bring up (it could not be made).
+fn show_window(app: &AppHandle) -> bool {
+    let Some(window) = app.get_webview_window("main") else {
+        return false;
+    };
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    true
 }
 
 fn rank(state: State) -> u8 {
@@ -249,6 +252,9 @@ fn tick(app: &AppHandle) {
     // previous look cannot change under it.
     crash::set_stage(Stage::Reading);
     let (sheet, log) = probe::take_with(now, depth, previous.as_ref());
+    // A window that is on screen shows each look as it comes: nothing is held back from it.
+    // Asked before the state is held, as the window answers on another thread.
+    let on_screen = app.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(false);
 
     let (report, show) = {
         let mut inner = lock(&shared);
@@ -286,6 +292,9 @@ fn tick(app: &AppHandle) {
         let may_show = update::may_pop_up(&sheet, report.state == State::Alert, settings.show_alerts_while_live, settings.quiet_while_obs_open);
         // Kept down while OBS is open, it comes up once when OBS is closed.
         let show = inner.held_back.after_look(&sheet, worse, may_show);
+        if on_screen {
+            inner.held_back.seen();
+        }
         inner.on_air = update::on_air(&sheet);
         inner.sheet = Some(sheet);
         inner.report = Some(report.clone());
@@ -303,8 +312,8 @@ fn tick(app: &AppHandle) {
         let _ = tray.set_tooltip(Some(tray_tooltip(report.state)));
     }
     let _ = app.emit("report", &report);
-    if show {
-        show_window(app);
+    if show && !show_window(app) {
+        lock(&shared).held_back.not_shown();
     }
 }
 

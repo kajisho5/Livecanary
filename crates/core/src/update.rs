@@ -69,9 +69,14 @@ impl HeldBack {
         false
     }
 
-    /// The user opened the window: what was held back has been seen.
+    /// The user opened the window, or it was open already: what was held back has been seen.
     pub fn seen(&mut self) {
         self.held = false;
+    }
+
+    /// The window was to come up but could not be shown: keep it for the next time.
+    pub fn not_shown(&mut self) {
+        self.held = true;
     }
 }
 
@@ -268,6 +273,10 @@ mod tests {
         assert!(!held.after_look(&open, true, false));
         held.seen();
         assert!(!held.after_look(&closed, false, true), "the user opened the window meanwhile");
+        assert!(!held.after_look(&open, true, false));
+        assert!(held.after_look(&closed, false, true));
+        held.not_shown();
+        assert!(held.after_look(&closed, false, true), "comes up at the next look if it could not be shown");
         assert!(held.after_look(&closed, true, true), "getting worse with OBS closed comes up as before");
     }
 
