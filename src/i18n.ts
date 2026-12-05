@@ -51,8 +51,8 @@ const words = {
   alsoAlertsSub: { en: "Only when something has gone wrong right now.", ja: "今まさに異常が起きたときだけ出します。" },
   quietObsOpen: { en: "Keep quiet while OBS is open", ja: "OBSを開いているあいだは出さない" },
   quietObsOpenSub: {
-    en: "A stream from a plugin is not in OBS's log, so Livecanary cannot tell that it is live. While OBS is open, the window does not come up by itself and no new version is looked for. The tray icon still changes.",
-    ja: "プラグインからの配信はOBSのログに残らないので、配信中だと分かりません。オンにすると、OBSを開いているあいだは窓を自分からは出さず、新しいバージョンも確認しません。トレイのアイコンは変わります。",
+    en: "A stream from a plugin is not in OBS's log, so Livecanary cannot tell that it is live. While OBS is open, the window does not come up by itself and no new version is looked for. The tray icon still changes. When the window was kept down while OBS was open or while you were live, it comes up once when OBS is closed (also with this setting off).",
+    ja: "プラグインからの配信はOBSのログに残らないので、配信中だと分かりません。オンにすると、OBSを開いているあいだは窓を自分からは出さず、新しいバージョンも確認しません。トレイのアイコンは変わります。OBSを開いているあいだや配信中に窓を出さなかったときは、OBSを閉じたときに一度だけ出します（この設定がオフでも）。",
   },
   general: { en: "General", ja: "全般" },
   autostart: { en: "Start with this PC", ja: "PCの起動時に自動で始める" },
