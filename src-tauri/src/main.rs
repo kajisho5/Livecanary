@@ -16,7 +16,7 @@ use livecanary_core::selfcheck::{self, Notice, SelfCheck};
 use livecanary_core::statusfile::{self, WriteLog};
 use livecanary_core::store::{self, FileState};
 use livecanary_core::timeline::{self, Event};
-use livecanary_core::update::{self, Consent, Look, LookInputs, OnAir, Why};
+use livecanary_core::update::{self, Consent, HeldBack, Look, LookInputs, OnAir, Why};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard};
@@ -120,6 +120,8 @@ struct Inner {
     load: Load,
     /// Whether a stream is live or being recorded, from the newest look.
     on_air: OnAir,
+    /// Whether the window was kept down while OBS was open and has not been seen since.
+    held_back: HeldBack,
     /// The last question to GitHub about a new version (`updates.json`).
     looked: Option<Looked>,
     /// True while a question to GitHub is on its way.
@@ -200,6 +202,12 @@ fn make_window_when_possible(app: AppHandle) {
     });
 }
 
+/// The user opened the window: what was kept down while OBS was open has been seen.
+fn open_by_hand(app: &AppHandle) {
+    lock(&app.state::<Shared>()).held_back.seen();
+    show_window(app);
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -242,7 +250,7 @@ fn tick(app: &AppHandle) {
     crash::set_stage(Stage::Reading);
     let (sheet, log) = probe::take_with(now, depth, previous.as_ref());
 
-    let (report, worse, may_show) = {
+    let (report, show) = {
         let mut inner = lock(&shared);
         let reading = inner.load_reader.read();
         inner.load.add(reading);
@@ -276,11 +284,13 @@ fn tick(app: &AppHandle) {
         let worse = inner.report.as_ref().is_some_and(|r| rank(report.state) > rank(r.state));
         let settings = &inner.settings;
         let may_show = update::may_pop_up(&sheet, report.state == State::Alert, settings.show_alerts_while_live, settings.quiet_while_obs_open);
+        // Kept down while OBS is open, it comes up once when OBS is closed.
+        let show = inner.held_back.after_look(&sheet, worse, may_show);
         inner.on_air = update::on_air(&sheet);
         inner.sheet = Some(sheet);
         inner.report = Some(report.clone());
         inner.health.look_failures = 0;
-        (report, worse, may_show)
+        (report, show)
     };
     if update::may_look(&look_inputs(&lock(&shared))) == Look::Go {
         start_looking(app);
@@ -293,7 +303,7 @@ fn tick(app: &AppHandle) {
         let _ = tray.set_tooltip(Some(tray_tooltip(report.state)));
     }
     let _ = app.emit("report", &report);
-    if worse && may_show {
+    if show {
         show_window(app);
     }
 }
@@ -626,7 +636,7 @@ fn open_in_browser(url: &str) -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_window(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| open_by_hand(app)))
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .invoke_handler(tauri::generate_handler![
             get_report,
@@ -715,6 +725,7 @@ fn main() {
                 load_reader: LoadReader::new(),
                 load: Load::new(MEMORY_APPROXIMATE),
                 on_air: OnAir::Unknown,
+                held_back: HeldBack::default(),
                 looked,
                 looking: false,
             })));
@@ -728,13 +739,13 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => show_window(app),
+                    "open" => open_by_hand(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, event| {
                     if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                        show_window(tray.app_handle());
+                        open_by_hand(tray.app_handle());
                     }
                 })
                 .build(app)?;
