@@ -3,7 +3,7 @@
 
 use crate::crash::CrashRecord;
 use crate::report::{Report, RowStatus};
-use crate::store::FileState;
+use crate::store::{Cause, FileState};
 use crate::text::Text;
 use chrono::{DateTime, Local, SecondsFormat};
 use serde::{Deserialize, Serialize};
@@ -129,6 +129,56 @@ fn in_use(state: &FileState, words: &FileWords) -> Option<Text> {
     }
 }
 
+fn cause_of(state: &FileState) -> Option<&Cause> {
+    match state {
+        FileState::UsedCopy { cause, .. } | FileState::Damaged { cause, .. } => Some(cause),
+        _ => None,
+    }
+}
+
+/// What was wrong with the file, and where it is now. Each says only what happened: a file that
+/// could not be opened is not called damaged, and a file is named where it really is.
+fn what_happened(state: &FileState, file: &str) -> (Text, Text) {
+    let copy_unread = matches!(state, FileState::Damaged { .. });
+    match cause_of(state) {
+        Some(Cause::Damaged { kept_as: Some(name) }) => (
+            Text::new("Damaged.", "壊れていました。"),
+            Text::new(format!("The damaged file is kept as {name}."), format!("壊れたファイルは {name} として残してあります。")),
+        ),
+        Some(Cause::Damaged { kept_as: None }) => (
+            Text::new("Damaged.", "壊れていました。"),
+            Text::new(
+                format!("The damaged file could not be moved, so {file} is still in its place. It is not written over."),
+                format!("壊れたファイルは移せなかったため、{file} のまま残っています。上書きはしません。"),
+            ),
+        ),
+        Some(Cause::NotOpened) => (
+            Text::new("Could not be opened (another program may be using it).", "開けませんでした（ほかのソフトが使っている場合など）。"),
+            Text::new("The file is left where it is and is not written over.", "ファイルはそのまま残し、上書きはしません。"),
+        ),
+        Some(Cause::Missing { set_aside }) => {
+            let what = if copy_unread {
+                Text::new("Not found, and its copy could not be read.", "見つからず、控えも読めませんでした。")
+            } else {
+                Text::new("Not found.", "見つかりませんでした。")
+            };
+            let again = Text::new("It is made again the next time it is saved.", "次に保存したときに、また作られます。");
+            if set_aside.is_empty() {
+                return (what, again);
+            }
+            let shown = set_aside.iter().take(3).cloned().collect::<Vec<_>>();
+            let more = set_aside.len() - shown.len();
+            let (more_en, more_ja) = if more > 0 { (format!(" and {more} more"), format!("、ほか {more} 件")) } else { (String::new(), String::new()) };
+            let kept = Text::new(
+                format!("Files set aside earlier are kept: {}{more_en}.", shown.join(", ")),
+                format!("前に脇へ移したファイルを残してあります（{}{more_ja}）。", shown.join("、")),
+            );
+            (what, join(&[again, kept]))
+        }
+        None => (Text::default(), Text::default()),
+    }
+}
+
 fn file_part(id: PartId, state: &FileState) -> Part {
     let words = file_words(id);
     let action = (id == PartId::Settings && state.is_trouble()).then(|| "settings".to_string());
@@ -136,9 +186,9 @@ fn file_part(id: PartId, state: &FileState) -> Part {
         FileState::Ok => (RowStatus::Clear, Text::new("Read without a problem", "問題なく読めました")),
         FileState::Missing => (RowStatus::Clear, Text::new("Nothing saved yet", "まだ保存されていません")),
         FileState::UsedCopy { .. } | FileState::Damaged { .. } => {
-            let kept = Text::new(format!("The damaged file is kept as {}.damaged.", words.file), format!("壊れたファイルは {}.damaged として残してあります。", words.file));
+            let (what, kept) = what_happened(state, words.file);
             let used = in_use(state, &words).unwrap_or_default();
-            (RowStatus::Check, join(&[Text::new("Damaged.", "壊れていました。"), used, kept]))
+            (RowStatus::Check, join(&[what, used, kept]))
         }
         FileState::Newer { format, .. } => {
             let what = Text::new(
@@ -253,8 +303,10 @@ fn file_notice(id: PartId, state: &FileState) -> Option<Notice> {
         PartId::Baseline => Text::new("baseline", "基準のファイル"),
         _ => Text::new("timeline", "記録のファイル"),
     };
-    let title = match state {
-        FileState::Newer { .. } => Text::new(format!("The {} is from a newer Livecanary", name.en), format!("{}は、新しいバージョンのLivecanaryのものです", name.ja)),
+    let title = match (state, cause_of(state)) {
+        (FileState::Newer { .. }, _) => Text::new(format!("The {} is from a newer Livecanary", name.en), format!("{}は、新しいバージョンのLivecanaryのものです", name.ja)),
+        (_, Some(Cause::NotOpened)) => Text::new(format!("The {} could not be opened", name.en), format!("{}を開けませんでした", name.ja)),
+        (_, Some(Cause::Missing { .. })) => Text::new(format!("The {} was not found", name.en), format!("{}が見つかりませんでした", name.ja)),
         _ => Text::new(format!("The {} was damaged", name.en), format!("{}が壊れていました", name.ja)),
     };
     let effect = match id {
@@ -344,8 +396,10 @@ pub fn note_baseline(report: &mut Report, baseline: &FileState) {
     }
     if let Some(row) = report.rows.iter_mut().find(|r| r.id == "changes") {
         row.status = RowStatus::NoData;
-        row.summary = match baseline {
-            FileState::Newer { .. } => Text::new("The saved baseline is from a newer Livecanary and could not be read", "保存した基準は新しいバージョンのLivecanaryのもので、読めませんでした"),
+        row.summary = match (baseline, cause_of(baseline)) {
+            (FileState::Newer { .. }, _) => Text::new("The saved baseline is from a newer Livecanary and could not be read", "保存した基準は新しいバージョンのLivecanaryのもので、読めませんでした"),
+            (_, Some(Cause::NotOpened)) => Text::new("The saved baseline could not be opened", "保存した基準を開けませんでした"),
+            (_, Some(Cause::Missing { .. })) => Text::new("The saved baseline was not found, and its copy could not be read", "保存した基準が見つからず、控えも読めませんでした"),
             _ => Text::new("The saved baseline was damaged and could not be read", "保存した基準は壊れていて、読めませんでした"),
         };
     }
@@ -363,7 +417,7 @@ mod tests {
 
     fn used_copy() -> FileState {
         let saved = Local.with_ymd_and_hms(2026, 12, 3, 21, 40, 0).unwrap().to_rfc3339();
-        FileState::UsedCopy { why: "is not valid".into(), copy_saved_at: Some(saved) }
+        FileState::UsedCopy { why: "is not valid".into(), cause: Cause::Damaged { kept_as: Some("settings.json.damaged".into()) }, copy_saved_at: Some(saved) }
     }
 
     fn part(check: &SelfCheck, id: PartId) -> &Part {
@@ -413,8 +467,44 @@ mod tests {
     }
 
     #[test]
+    fn each_cause_is_said_as_it_happened() {
+        let saved = Some(Local.with_ymd_and_hms(2026, 12, 3, 21, 40, 0).unwrap().to_rfc3339());
+        let with = |cause: Cause| Inputs { settings: FileState::UsedCopy { why: String::new(), cause, copy_saved_at: saved.clone() }, ..Inputs::healthy(6) };
+        let said = |inputs: &Inputs| (part(&build(inputs, now()), PartId::Settings).detail.clone(), notices(inputs, None, false)[0].title.clone());
+
+        // The second damaged file is named where it really is.
+        let (detail, title) = said(&with(Cause::Damaged { kept_as: Some("settings.json.damaged.2".into()) }));
+        assert_eq!(detail.ja, "壊れていました。12月3日 21:40 に保存した控えを使っています。壊れたファイルは settings.json.damaged.2 として残してあります。");
+        assert_eq!(title.ja, "設定のファイルが壊れていました");
+
+        let (detail, _) = said(&with(Cause::Damaged { kept_as: None }));
+        assert_eq!(detail.ja, "壊れていました。12月3日 21:40 に保存した控えを使っています。壊れたファイルは移せなかったため、settings.json のまま残っています。上書きはしません。");
+
+        // A file that could not be opened is not called damaged, and was not moved.
+        let (detail, title) = said(&with(Cause::NotOpened));
+        assert_eq!(detail.en, "Could not be opened (another program may be using it). Livecanary is using the copy saved on 12-03 21:40. The file is left where it is and is not written over.");
+        assert_eq!(detail.ja, "開けませんでした（ほかのソフトが使っている場合など）。12月3日 21:40 に保存した控えを使っています。ファイルはそのまま残し、上書きはしません。");
+        assert_eq!(title.ja, "設定のファイルを開けませんでした");
+        assert!(!detail.en.contains("amaged"));
+
+        // The start after one that set the file aside: the copy is still in use, and said so.
+        let (detail, title) = said(&with(Cause::Missing { set_aside: vec![] }));
+        assert_eq!(detail.ja, "見つかりませんでした。12月3日 21:40 に保存した控えを使っています。次に保存したときに、また作られます。");
+        assert_eq!(title.ja, "設定のファイルが見つかりませんでした");
+        // What an earlier start set aside is still named.
+        let (detail, _) = said(&with(Cause::Missing { set_aside: vec!["settings.json.damaged".into(), "settings.json.format-2".into()] }));
+        assert_eq!(detail.ja, "見つかりませんでした。12月3日 21:40 に保存した控えを使っています。次に保存したときに、また作られます。前に脇へ移したファイルを残してあります（settings.json.damaged、settings.json.format-2）。");
+        assert_eq!(detail.en, "Not found. Livecanary is using the copy saved on 12-03 21:40. It is made again the next time it is saved. Files set aside earlier are kept: settings.json.damaged, settings.json.format-2.");
+        let many = (1..=5).map(|n| format!("settings.json.damaged.{n}")).collect();
+        assert!(said(&with(Cause::Missing { set_aside: many })).0.ja.contains("settings.json.damaged.3、ほか 2 件）"));
+
+        let inputs = Inputs { settings: FileState::Damaged { why: String::new(), cause: Cause::Missing { set_aside: vec![] } }, ..Inputs::healthy(6) };
+        assert!(part(&build(&inputs, now()), PartId::Settings).detail.ja.starts_with("見つからず、控えも読めませんでした。"));
+    }
+
+    #[test]
     fn with_no_copy_the_defaults_are_named() {
-        let inputs = Inputs { settings: FileState::Damaged { why: "is not valid".into() }, ..Inputs::healthy(6) };
+        let inputs = Inputs { settings: FileState::Damaged { why: "is not valid".into(), cause: Cause::Damaged { kept_as: Some("settings.json.damaged".into()) } }, ..Inputs::healthy(6) };
         assert!(part(&build(&inputs, now()), PartId::Settings).detail.en.contains("default settings"));
         assert!(notices(&inputs, None, false)[0].text.en.starts_with("Livecanary is using the default settings."));
     }
@@ -489,7 +579,7 @@ mod tests {
         let mut report = crate::report::build(&sheet, &[], None, &[], now());
         note_baseline(&mut report, &FileState::Missing);
         assert_eq!(report.rows.iter().find(|r| r.id == "changes").unwrap().summary.en, "No baseline saved yet");
-        note_baseline(&mut report, &FileState::Damaged { why: "is not valid".into() });
+        note_baseline(&mut report, &FileState::Damaged { why: "is not valid".into(), cause: Cause::Damaged { kept_as: Some("baseline.json.damaged".into()) } });
         let row = report.rows.iter().find(|r| r.id == "changes").unwrap();
         assert_eq!(row.status, RowStatus::NoData);
         assert_eq!(row.summary.en, "The saved baseline was damaged and could not be read");
