@@ -6,7 +6,10 @@
 //!
 //! Reading: if the file cannot be read, the copy is used. A damaged file is never deleted; it is
 //! renamed to `<name>.damaged`. A file written by a newer Livecanary is kept as
-//! `<name>.format-<n>` and is neither read nor overwritten.
+//! `<name>.format-<n>` and is neither read nor overwritten. A file that is there but cannot be
+//! opened now is left where it is. If the file is not there but its copy is (an earlier start set
+//! the file aside), the copy is used again and still reported, until the file is saved again: the
+//! next start never begins with nothing while a copy is kept.
 //!
 //! Every file carries the number of its shape: `{"format": 1, "data": ...}`. Files written
 //! before 0.5.0 have no number and are read as they are.
@@ -26,12 +29,27 @@ pub enum FileState {
     Ok,
     /// Nothing has been saved yet.
     Missing,
-    /// The file could not be read, so the copy is in use.
-    UsedCopy { why: String, copy_saved_at: Option<String> },
+    /// The file could not be used, so the copy is in use.
+    UsedCopy { why: String, cause: Cause, copy_saved_at: Option<String> },
     /// Neither the file nor a copy could be read.
-    Damaged { why: String },
+    Damaged { why: String, cause: Cause },
     /// Written by a newer Livecanary. `used_copy` says whether an older copy is in use.
     Newer { format: u32, used_copy: bool, copy_saved_at: Option<String> },
+}
+
+/// Why the file itself was not used.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Cause {
+    /// It could not be read. `kept_as` is the name it was set aside under, or `None` when it
+    /// could not be moved and is still in its place.
+    Damaged { kept_as: Option<String> },
+    /// It is there but could not be opened now (another program holds it, or it may not be
+    /// read). It is left where it is and not written over.
+    NotOpened,
+    /// It is not there, but its copy is: an earlier start set it aside, or it was removed.
+    /// `set_aside` names the files an earlier start set aside (`.damaged`, `.format-<n>`), if any.
+    Missing { set_aside: Vec<String> },
 }
 
 impl FileState {
@@ -87,6 +105,23 @@ fn unused(name: PathBuf) -> PathBuf {
         .unwrap_or(name)
 }
 
+/// The names of the files set aside from `path` earlier (`<name>.damaged`, `<name>.damaged.2`,
+/// `<name>.format-<n>` and so on), in name order.
+fn set_aside_files(path: &Path) -> Vec<String> {
+    let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return Vec::new() };
+    let Some(dir) = path.parent() else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let damaged = format!("{name}.damaged");
+    let newer = format!("{name}.format-");
+    let mut found: Vec<String> = entries
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n == &damaged || n.starts_with(&format!("{damaged}.")) || n.starts_with(&newer))
+        .collect();
+    found.sort();
+    found
+}
+
 pub fn newer_path(path: &Path, format: u32) -> PathBuf {
     with_suffix(path, &format!(".format-{format}"))
 }
@@ -132,7 +167,22 @@ fn saved_at(path: &Path) -> Option<String> {
 pub fn load<T: DeserializeOwned>(path: &Path, format: u32) -> Loaded<T> {
     let (why, newer) = match read_one::<T>(path, format) {
         Ok(value) => return Loaded { value: Some(value), state: FileState::Ok },
-        Err(ReadError::Missing) => return Loaded { value: None, state: FileState::Missing },
+        Err(ReadError::Missing) => {
+            // Nothing saved yet, unless a copy is kept: then an earlier start set the file aside
+            // (or it was removed), and the copy is used again rather than starting with nothing.
+            let copy = copy_path(path);
+            return match read_one::<T>(&copy, format) {
+                Ok(value) => Loaded {
+                    value: Some(value),
+                    state: FileState::UsedCopy { why: "is missing".into(), cause: Cause::Missing { set_aside: set_aside_files(path) }, copy_saved_at: saved_at(&copy) },
+                },
+                Err(ReadError::Missing) => Loaded { value: None, state: FileState::Missing },
+                Err(_) => Loaded {
+                    value: None,
+                    state: FileState::Damaged { why: "is missing and its copy could not be read".into(), cause: Cause::Missing { set_aside: set_aside_files(path) } },
+                },
+            };
+        }
         Err(ReadError::Bad(why)) => (why, None),
         Err(ReadError::Newer(found)) => (String::new(), Some(found)),
         Err(ReadError::Unopened(why)) => {
@@ -140,8 +190,8 @@ pub fn load<T: DeserializeOwned>(path: &Path, format: u32) -> Loaded<T> {
             let copy = copy_path(path);
             let from_copy = read_one::<T>(&copy, format).ok();
             let state = match from_copy {
-                Some(_) => FileState::UsedCopy { why, copy_saved_at: saved_at(&copy) },
-                None => FileState::Damaged { why },
+                Some(_) => FileState::UsedCopy { why, cause: Cause::NotOpened, copy_saved_at: saved_at(&copy) },
+                None => FileState::Damaged { why, cause: Cause::NotOpened },
             };
             return Loaded { value: from_copy, state };
         }
@@ -155,6 +205,7 @@ pub fn load<T: DeserializeOwned>(path: &Path, format: u32) -> Loaded<T> {
         None => damaged_path(path),
     });
     let moved = std::fs::rename(path, &aside);
+    let kept_as = moved.as_ref().ok().map(|()| aside.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
     let why = match moved {
         Ok(()) => why,
         Err(e) => format!("{why} (and it could not be set aside: {e})"),
@@ -165,8 +216,8 @@ pub fn load<T: DeserializeOwned>(path: &Path, format: u32) -> Loaded<T> {
     let copy_saved_at = if from_copy.is_some() { saved_at(&copy) } else { None };
     let state = match (newer, from_copy.is_some()) {
         (Some(found), used_copy) => FileState::Newer { format: found, used_copy, copy_saved_at },
-        (None, true) => FileState::UsedCopy { why, copy_saved_at },
-        (None, false) => FileState::Damaged { why },
+        (None, true) => FileState::UsedCopy { why, cause: Cause::Damaged { kept_as }, copy_saved_at },
+        (None, false) => FileState::Damaged { why, cause: Cause::Damaged { kept_as } },
     };
     Loaded { value: from_copy, state }
 }
@@ -306,7 +357,7 @@ mod tests {
         std::fs::create_dir(&path).unwrap();
         let loaded = load::<Thing>(&path, 1);
         assert_eq!(loaded.value, Some(thing(1)), "the copy is used for now");
-        assert!(matches!(loaded.state, FileState::UsedCopy { .. }));
+        assert!(matches!(loaded.state, FileState::UsedCopy { cause: Cause::NotOpened, .. }), "{:?}", loaded.state);
         assert!(path.is_dir() && !damaged_path(&path).exists(), "nothing was set aside");
         assert!(save(&path, 1, &thing(3)).is_err(), "and it is not written over");
     }
@@ -321,6 +372,10 @@ mod tests {
         }
         assert_eq!(std::fs::read_to_string(damaged_path(&path)).unwrap(), "first");
         assert_eq!(std::fs::read_to_string(with_suffix(&damaged_path(&path), ".2")).unwrap(), "second");
+        // The second one says where it really is.
+        std::fs::write(&path, "third").unwrap();
+        let loaded = load::<Thing>(&path, 1);
+        assert!(matches!(&loaded.state, FileState::Damaged { cause: Cause::Damaged { kept_as: Some(name) }, .. } if name == "thing.json.damaged.3"), "{:?}", loaded.state);
     }
 
     #[test]
@@ -334,10 +389,33 @@ mod tests {
 
             let loaded = load::<Thing>(&path, 1);
             assert_eq!(loaded.value, Some(thing(1)), "the copy is used for {broken:?}");
-            assert!(matches!(&loaded.state, FileState::UsedCopy { copy_saved_at: Some(_), .. }), "{:?}", loaded.state);
+            let kept = Cause::Damaged { kept_as: Some("thing.json.damaged".into()) };
+            assert!(matches!(&loaded.state, FileState::UsedCopy { cause, copy_saved_at: Some(_), .. } if *cause == kept), "{:?}", loaded.state);
             assert_eq!(std::fs::read_to_string(damaged_path(&path)).unwrap(), broken, "the damaged file is kept");
             assert!(!path.exists());
+
+            // The next start does not begin with nothing: the copy is used again, and still reported.
+            let next = load::<Thing>(&path, 1);
+            assert_eq!(next.value, Some(thing(1)), "the next start, for {broken:?}");
+            let set_aside = Cause::Missing { set_aside: vec!["thing.json.damaged".into()] };
+            assert!(matches!(&next.state, FileState::UsedCopy { cause, copy_saved_at: Some(_), .. } if *cause == set_aside), "{:?}", next.state);
+            assert!(next.state.is_trouble());
+
+            // Once it is saved again, the file is back and the copy is no longer in use.
+            save(&path, 1, &thing(3)).unwrap();
+            assert_eq!(load::<Thing>(&path, 1), Loaded { value: Some(thing(3)), state: FileState::Ok });
+            assert_eq!(std::fs::read_to_string(damaged_path(&path)).unwrap(), broken, "the damaged file is still kept");
         }
+    }
+
+    #[test]
+    fn a_missing_file_with_a_damaged_copy_is_reported_not_taken_as_new() {
+        let dir = TestDir::new("missing-badcopy");
+        let path = dir.0.join("thing.json");
+        std::fs::write(copy_path(&path), "not json").unwrap();
+        let loaded = load::<Thing>(&path, 1);
+        assert_eq!(loaded.value, None);
+        assert!(matches!(&loaded.state, FileState::Damaged { cause: Cause::Missing { set_aside }, .. } if set_aside.is_empty()), "{:?}", loaded.state);
     }
 
     #[test]
@@ -347,7 +425,7 @@ mod tests {
         std::fs::write(&path, "not json").unwrap();
         let loaded = load::<Thing>(&path, 1);
         assert_eq!(loaded.value, None);
-        assert!(matches!(loaded.state, FileState::Damaged { .. }));
+        assert!(matches!(&loaded.state, FileState::Damaged { cause: Cause::Damaged { kept_as: Some(name) }, .. } if name == "thing.json.damaged"), "{:?}", loaded.state);
         assert!(damaged_path(&path).exists());
     }
 
@@ -391,6 +469,10 @@ mod tests {
         assert_eq!(loaded.value, Some(thing(1)), "the older copy is used");
         assert!(matches!(loaded.state, FileState::Newer { format: 2, used_copy: true, .. }));
         assert_eq!(std::fs::read_to_string(newer_path(&path, 2)).unwrap(), newer, "the newer file is kept");
+        // The next start still uses the older copy, says so, and names the newer file it kept.
+        let next = load::<Thing>(&path, 1);
+        assert_eq!(next.value, Some(thing(1)));
+        assert!(matches!(&next.state, FileState::UsedCopy { cause: Cause::Missing { set_aside }, .. } if set_aside == &["thing.json.format-2"]), "{:?}", next.state);
     }
 
     #[test]
